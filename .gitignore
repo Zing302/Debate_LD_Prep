@@ -1,0 +1,39 @@
+# ── Secrets ────────────────────────────────────────────────
+.env
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ── Python ─────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ── Node / Frontend ────────────────────────────────────────
+frontend/node_modules/
+frontend/dist/
+node_modules/
+
+# ── Data (large files, scraped indexes) ────────────────────
+data/raw/
+data/processed/
+data/training/
+*.jsonl
+
+# ── macOS ──────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+
+# ── IDE ────────────────────────────────────────────────────
+.cursor/
+.vscode/
+*.swp

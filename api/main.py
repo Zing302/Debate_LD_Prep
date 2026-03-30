@@ -1,0 +1,481 @@
+"""
+FastAPI backend for the LD Debate AI prep dashboard.
+
+All LLM endpoints stream responses using Server-Sent Events (SSE).
+A single shared SessionMemory instance is used across all requests
+within the lifetime of the process.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Optional
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+
+from agents.shared_memory import SessionMemory
+from agents.strategy_agent import StrategyAgent
+from agents.case_builder_agent import CaseBuilderAgent
+from agents.judge_adaptation_agent import JudgeAdaptationAgent
+from agents.drill_coach_agent import DrillCoachAgent
+from data_pipeline.schema import Side, DebateStyle, JudgeType, Topic
+
+# ─── App Setup ────────────────────────────────────────────────────────────────
+
+app = FastAPI(title="LD Debate AI API", version="1.0.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ─── Shared State ─────────────────────────────────────────────────────────────
+
+# Single session memory shared across all requests
+_memory = SessionMemory()
+
+# Agent kwargs — use claude-sonnet-4-6 with anthropic provider
+_AGENT_KWARGS = {
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+}
+
+# Lazily-instantiated agents (avoid importing heavy deps at module load)
+_strategy_agent: Optional[StrategyAgent] = None
+_case_builder_agent: Optional[CaseBuilderAgent] = None
+_judge_agent: Optional[JudgeAdaptationAgent] = None
+_drill_agent: Optional[DrillCoachAgent] = None
+
+
+def get_strategy_agent() -> StrategyAgent:
+    global _strategy_agent
+    if _strategy_agent is None:
+        _strategy_agent = StrategyAgent(**_AGENT_KWARGS)
+    return _strategy_agent
+
+
+def get_case_builder_agent() -> CaseBuilderAgent:
+    global _case_builder_agent
+    if _case_builder_agent is None:
+        _case_builder_agent = CaseBuilderAgent(**_AGENT_KWARGS)
+    return _case_builder_agent
+
+
+def get_judge_agent() -> JudgeAdaptationAgent:
+    global _judge_agent
+    if _judge_agent is None:
+        _judge_agent = JudgeAdaptationAgent(**_AGENT_KWARGS)
+    return _judge_agent
+
+
+def get_drill_agent() -> DrillCoachAgent:
+    global _drill_agent
+    if _drill_agent is None:
+        _drill_agent = DrillCoachAgent(**_AGENT_KWARGS)
+    return _drill_agent
+
+
+# ─── Streaming Helper ─────────────────────────────────────────────────────────
+
+def make_streaming_response(chunk_gen_fn) -> StreamingResponse:
+    """
+    Call chunk_gen_fn() which returns a generator of text chunks,
+    and forward each chunk as an SSE event.
+    """
+    def generate():
+        try:
+            for chunk in chunk_gen_fn():
+                if chunk:
+                    # Escape newlines so SSE framing is preserved
+                    safe = chunk.replace("\n", "||n||")
+                    yield f"data: {safe}\n\n"
+        except Exception as exc:
+            yield f"data: ERROR: {exc}\n\n"
+        yield "data: [DONE]\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"},
+    )
+
+
+# ─── Request / Response Models ────────────────────────────────────────────────
+
+class TopicRequest(BaseModel):
+    resolution: str
+
+
+class ScoutRequest(BaseModel):
+    name: str
+    school: str = ""
+
+
+class BuildCaseRequest(BaseModel):
+    side: str          # "Aff" or "Neg"
+    style: str         # e.g. "philosophy", "larp", "tricks", "kritik", "theory", "traditional"
+    judge_type: Optional[str] = None  # e.g. "lay", "flow", "progressive", "traditional", "flay"
+
+
+class StrategyRequest(BaseModel):
+    side: str
+
+
+class JudgeRequest(BaseModel):
+    paradigm_text: str
+
+
+class DrillStartRequest(BaseModel):
+    type: str   # "cx" or "rebuttal"
+    side: str   # "Aff" or "Neg"
+
+
+class DrillRespondRequest(BaseModel):
+    message: str
+
+
+# ─── Endpoints ────────────────────────────────────────────────────────────────
+
+@app.get("/")
+def root():
+    return {"status": "LD Debate AI API running"}
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(status_code=204)
+
+
+@app.post("/api/topic")
+def set_topic(req: TopicRequest):
+    """Set the current resolution in session memory."""
+    _memory.current_topic = Topic(
+        resolution=req.resolution,
+        season="2025-2026",
+        months="Current",
+        year=2026,
+    )
+    return {"ok": True}
+
+
+@app.get("/api/session")
+def get_session():
+    """Return the current session state as JSON."""
+    topic_data = None
+    if _memory.current_topic:
+        topic_data = {
+            "resolution": _memory.current_topic.resolution,
+            "season": _memory.current_topic.season,
+            "months": _memory.current_topic.months,
+            "year": _memory.current_topic.year,
+        }
+
+    opponent_data = None
+    if _memory.opponent_name:
+        opponent_data = {
+            "name": _memory.opponent_name,
+            "school": _memory.opponent_school or "",
+            "scouting_notes": _memory.scouting_notes,
+        }
+
+    judge_data = None
+    if _memory.judge_paradigm:
+        j = _memory.judge_paradigm
+        judge_data = {
+            "name": j.judge_name,
+            "type": j.judge_type.value if j.judge_type else None,
+            "adaptation_notes": _memory.judge_adaptation_notes,
+        }
+
+    return {
+        "topic": topic_data,
+        "opponent": opponent_data,
+        "judge": judge_data,
+        "evidence_counts": {
+            "aff": len(_memory.aff_evidence),
+            "neg": len(_memory.neg_evidence),
+            "general": len(_memory.general_evidence),
+        },
+        "blocks_count": len(_memory.blocks),
+    }
+
+
+@app.post("/api/scout")
+def scout_opponent(req: ScoutRequest):
+    """Scout an opponent — streams scouting report."""
+    agent = get_strategy_agent()
+
+    def run():
+        import json
+        scouting_data = agent._fetch_opponent_data(req.name, req.school, "hsld25")
+        if scouting_data:
+            # Truncate to keep prompt under token limits
+            truncated = {"school": scouting_data.get("school", ""), "teams": []}
+            for team in scouting_data.get("teams", [])[:2]:
+                truncated["teams"].append({
+                    "debater": team.get("debater", ""),
+                    "rounds": team.get("rounds", [])[:30],
+                    "cites": team.get("cites", [])[:15],
+                })
+            prompt = (
+                f"Analyze this opponent's disclosure record and provide a complete scouting report:\n\n"
+                f"OPPONENT: {req.name} ({req.school})\n\n"
+                f"DISCLOSURE DATA:\n{json.dumps(truncated, indent=2, default=str)}\n\n"
+                "Provide:\n1. **Summary**: Who is this debater? Style?\n"
+                "2. **Aff Analysis**: What Aff case(s) do they run?\n"
+                "3. **Neg Analysis**: What Neg case(s) do they run?\n"
+                "4. **Patterns**: Do they switch cases? Any tendencies?\n"
+                "5. **Weaknesses**: Based on record, what might they struggle with?\n"
+                "6. **Recommended Strategy**: How should we prepare?"
+            )
+        else:
+            prompt = (
+                f"I couldn't find disclosure data for {req.name} ({req.school}) on OpenCaselist.\n\n"
+                "Provide:\n1. General prep advice for an unknown opponent\n"
+                "2. What to expect from circuit vs local schools\n"
+                "3. How to adapt in-round without scouting data\n"
+                "4. Recommended versatile case selection"
+            )
+        context = _memory.get_full_context()
+        return agent.stream_ask(prompt, context=context)
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/scout/pov")
+def scout_opponent_pov(req: ScoutRequest):
+    """Scout what beats an opponent — streams POV analysis."""
+    agent = get_strategy_agent()
+
+    def run():
+        import json
+        scouting_data = agent._fetch_opponent_data(req.name, req.school, "hsld25")
+        if scouting_data:
+            # Truncate to keep prompt under token limits
+            truncated = {"school": scouting_data.get("school", ""), "teams": []}
+            for team in scouting_data.get("teams", [])[:2]:
+                truncated["teams"].append({
+                    "debater": team.get("debater", ""),
+                    "rounds": team.get("rounds", [])[:30],
+                    "cites": team.get("cites", [])[:15],
+                })
+            return agent.scout_opponent_pov(
+                opponent_name=req.name,
+                school=req.school,
+                scouting_data=truncated,
+                memory=_memory,
+            )
+        else:
+            # No data found — stream a generic response
+            prompt = (
+                f"No disclosure data was found for {req.name} ({req.school}) on OpenCaselist. "
+                "Provide general advice on:\n"
+                "1. How to prepare against an unknown opponent\n"
+                "2. What arguments tend to be broadly effective in LD regardless of opponent\n"
+                "3. How to identify weaknesses in-round without pre-round scouting\n"
+                "4. Theory shells and framework approaches that work well as a default strategy"
+            )
+            context = _memory.get_full_context()
+            return agent.stream_ask(prompt, context=context)
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/build-case")
+def build_case(req: BuildCaseRequest):
+    """Build an LD case — streams the case text."""
+    agent = get_case_builder_agent()
+
+    # Parse side
+    try:
+        side = Side(req.side)
+    except ValueError:
+        side = Side.AFF
+
+    # Parse style
+    style_map = {
+        "philosophy": DebateStyle.PHIL,
+        "phil": DebateStyle.PHIL,
+        "larp": DebateStyle.LARP,
+        "tricks": DebateStyle.TRICKS,
+        "kritik": DebateStyle.K,
+        "k": DebateStyle.K,
+        "theory": DebateStyle.THEORY,
+        "traditional": DebateStyle.TRADITIONAL,
+    }
+    style = style_map.get(req.style.lower(), DebateStyle.PHIL)
+
+    # Parse judge type
+    judge_type = None
+    if req.judge_type:
+        try:
+            judge_type = JudgeType(req.judge_type.lower())
+        except ValueError:
+            judge_type = None
+
+    # Get the resolution
+    resolution = (
+        _memory.current_topic.resolution
+        if _memory.current_topic
+        else "No resolution set — please set a topic first."
+    )
+
+    def run():
+        from data_pipeline.evidence_retriever import search_all_evidence, format_cards_for_prompt
+        real_cards = search_all_evidence(f"{resolution} {style.value} {side.value}", top_n=6)
+        evidence_block = format_cards_for_prompt(real_cards, max_cards=5)
+        evidence_section = (
+            f"\n{evidence_block}\n" if evidence_block
+            else "\n[No local evidence index — generate analytically strong arguments.]\n"
+        )
+        judge_notes = {
+            "lay": "LAY judge — write persuasively, avoid jargon, slow and clear.",
+            "flow": "FLOW judge — handles speed, technical debate, complex philosophy.",
+            "progressive": "PROGRESSIVE judge — open to Ks, theory, tricks, spreading.",
+            "traditional": "TRADITIONAL judge — clear value/criterion, logical arguments.",
+            "flay": "FLAY judge — flows but prefers accessible arguments, limited speed.",
+        }
+        judge_note = f"\nJUDGE ADAPTATION: {judge_notes[judge_type.value]}" if judge_type else ""
+        pace = "conversational pace" if judge_type and judge_type.value in ("lay", "traditional") else "moderate-to-fast pace"
+        word_target = "900 words" if judge_type and judge_type.value in ("lay", "traditional") else "1200-1500 words"
+        prompt = (
+            f"Build a complete {side.value} case for Lincoln-Douglas debate.\n\n"
+            f"RESOLUTION: \"{resolution}\"\nSTYLE: {style.value}\nSKILL LEVEL: advanced{judge_note}\n"
+            f"{evidence_section}\n"
+            "Generate a COMPLETE competition-ready case with:\n"
+            "1. **Pre-Standards / Observations**\n2. **Framework / Standard** (Value + Criterion)\n"
+            "3. **Contention 1** — tagline, warrants, evidence cards\n"
+            "4. **Contention 2** — same structure\n5. **Underview / Spikes**\n"
+            "6. **Strategic Notes** — rebuttal priorities, likely responses\n\n"
+            f"Must fit {'6' if side == Side.AFF else '7'} minutes at {pace}. Target {word_target}."
+        )
+        return agent.stream_ask(prompt, context=_memory.get_full_context() if _memory else "")
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/strategy")
+def get_strategy(req: StrategyRequest):
+    """Get strategic advice — streams the recommendation."""
+    agent = get_strategy_agent()
+
+    try:
+        side = Side(req.side)
+    except ValueError:
+        side = Side.AFF
+
+    def run():
+        prompt = (
+            f"Recommend a specific strategy for the {side.value} side.\n"
+            f"{_memory.get_full_context() if _memory else ''}\n\n"
+            "Provide:\n1. **Case Selection** — which case and why\n"
+            "2. **Key Arguments** — 3 most important to win\n"
+            "3. **Time Allocation** — how to spend prep time\n"
+            "4. **In-Round Focus** — rebuttal and CX priorities\n"
+            "5. **Danger Points** — what could go wrong\n"
+            "6. **Win Story** — what the ballot looks like"
+        )
+        return agent.stream_ask(prompt, context=_memory.get_full_context() if _memory else "")
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/judge")
+def analyze_judge(req: JudgeRequest):
+    """Analyze a judge paradigm — streams the analysis."""
+    agent = get_judge_agent()
+
+    def run():
+        prompt = (
+            f"Analyze this judge paradigm and provide adaptation advice:\n\n{req.paradigm_text}\n\n"
+            "Provide:\n1. **Judge Type** — lay/flow/progressive/traditional/flay\n"
+            "2. **Speed** — what speed is appropriate\n"
+            "3. **Theory/Tricks** — will they vote on it?\n"
+            "4. **Kritiks** — receptive or not?\n"
+            "5. **Framework** — how to win the framework debate\n"
+            "6. **Case Adaptation** — specific changes to make\n"
+            "7. **What to Avoid** — arguments likely to lose"
+        )
+        return agent.stream_ask(prompt, context=_memory.get_full_context() if _memory else "")
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/drill/start")
+def drill_start(req: DrillStartRequest):
+    """Start a drill session — streams the opening exchange."""
+    agent = get_drill_agent()
+
+    try:
+        side = Side(req.side)
+    except ValueError:
+        side = Side.AFF
+
+    resolution = (
+        _memory.current_topic.resolution
+        if _memory.current_topic
+        else "Resolved: This is a practice drill. No resolution has been set."
+    )
+
+    def run():
+        if req.type == "cx":
+            # Get user's case from memory or use a placeholder
+            case_text = ""
+            if side == Side.AFF and _memory.my_aff_cases:
+                case_text = _memory.my_aff_cases[-1].full_text
+            elif side == Side.NEG and _memory.my_neg_cases:
+                case_text = _memory.my_neg_cases[-1].full_text
+            if not case_text:
+                case_text = (
+                    f"A standard {side.value} case on the resolution: {resolution}"
+                )
+            return agent.start_cx_drill(
+                case_text=case_text,
+                side=side,
+                memory=_memory,
+            )
+        else:
+            return agent.start_rebuttal_drill(
+                resolution=resolution,
+                side=side,
+                memory=_memory,
+            )
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/drill/respond")
+def drill_respond(req: DrillRespondRequest):
+    """Send a message in an ongoing drill — streams the coach response."""
+    agent = get_drill_agent()
+
+    # Build a minimal conversation history from session memory
+    recent_history = _memory.conversation_history[-10:] if _memory.conversation_history else []
+    conversation_so_far = "\n".join(
+        f"{m['role'].upper()}: {m['content']}" for m in recent_history
+    )
+
+    # Track the exchange in memory
+    _memory.add_message("user", req.message)
+
+    def run():
+        response = agent.continue_cx_drill(
+            debater_response=req.message,
+            conversation_so_far=conversation_so_far,
+            question_number=max(2, len([m for m in _memory.conversation_history if m["role"] == "user"])),
+        )
+        _memory.add_message("assistant", response)
+        return response
+
+    return make_streaming_response(run)
