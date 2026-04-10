@@ -72,10 +72,3 @@ const styles = {
     fontWeight: 'bold',
   },
 };
-
-if (typeof document !== 'undefined' && !document.getElementById('blink-style')) {
-  const style = document.createElement('style');
-  style.id = 'blink-style';
-  style.textContent = `@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }`;
-  document.head.appendChild(style);
-}

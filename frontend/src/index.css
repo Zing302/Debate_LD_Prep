@@ -117,6 +117,14 @@ body {
   color: var(--text-primary);
   border-color: #3a3a5a;
 }
+.btn-secondary:active:not(:disabled) { transform: scale(0.98); }
+.btn-ghost:active:not(:disabled) { background: rgba(124,111,255,0.08); color: var(--text-primary); }
+.btn-ghost:disabled { opacity: 0.4; cursor: not-allowed; }
+
+input:disabled, textarea:disabled, select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 
 /* ── Inputs ─────────────────────────────────────────────────────────────── */
 input, textarea, select {

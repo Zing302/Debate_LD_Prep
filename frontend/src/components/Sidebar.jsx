@@ -28,7 +28,7 @@ export default function Sidebar() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setTopicSaved(true);
       setTimeout(() => setTopicSaved(false), 2500);
-    } catch (err) {
+    } catch {
       setTopicError('Failed to set topic');
     }
   }
