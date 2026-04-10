@@ -1,12 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { streamPost } from '../hooks/useStream';
+import PageHeader from './PageHeader';
+import SegmentedControl from './SegmentedControl';
 
 const DRILL_TYPES = [
   { value: 'cx',       label: 'CX Drill',       desc: 'Cross-examination practice' },
   { value: 'rebuttal', label: 'Rebuttal Drill',  desc: 'Rebuttal speech practice' },
 ];
-
-const SIDES = ['Aff', 'Neg'];
 
 // Strip markdown formatting before speaking
 function stripMarkdown(text) {
@@ -68,9 +68,16 @@ function Message({ role, content, isStreaming }) {
   );
 }
 
+function formatTime(secs) {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
 export default function DrillPanel() {
   const [drillType, setDrillType] = useState('cx');
   const [side, setSide] = useState('Aff');
+  const [difficulty, setDifficulty] = useState('standard');
   const [drillStarted, setDrillStarted] = useState(false);
   const [messages, setMessages] = useState([]);
   const [userInput, setUserInput] = useState('');
@@ -83,6 +90,10 @@ export default function DrillPanel() {
   const recognitionRef = useRef(null);
   const pendingTranscriptRef = useRef('');
 
+  // Timer state
+  const [drillStartedAt, setDrillStartedAt] = useState(null);
+  const [elapsedSecs, setElapsedSecs] = useState(0);
+
   const bottomRef = useRef(null);
 
   // Collect the full text of the last coach message for TTS
@@ -93,6 +104,15 @@ export default function DrillPanel() {
       bottomRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [messages, isStreaming]);
+
+  // Timer effect — increments every second while drill is active
+  useEffect(() => {
+    if (!drillStartedAt) return;
+    const id = setInterval(() => {
+      setElapsedSecs(Math.floor((Date.now() - drillStartedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [drillStartedAt]);
 
   // Speak text using Web Speech API TTS with best available voice
   const speak = useCallback((text) => {
@@ -166,11 +186,12 @@ export default function DrillPanel() {
     try {
       await streamPost(
         '/api/drill/start',
-        { type: drillType, side },
+        { type: drillType, side, difficulty },
         (chunk) => appendToLastCoach(chunk),
         () => {
           setIsStreaming(false);
           setDrillStarted(true);
+          setDrillStartedAt(Date.now());
           speak(lastCoachTextRef.current);
         },
       );
@@ -291,24 +312,30 @@ export default function DrillPanel() {
     setError('');
     setIsStreaming(false);
     lastCoachTextRef.current = '';
+    setDrillStartedAt(null);
+    setElapsedSecs(0);
   }
+
+  // Derive WPM from user messages
+  const userWordCount = messages
+    .filter(m => m.role === 'user')
+    .reduce((acc, m) => acc + m.content.trim().split(/\s+/).filter(Boolean).length, 0);
+  const wpm = elapsedSecs > 10
+    ? Math.round(userWordCount / (elapsedSecs / 60))
+    : 0;
 
   return (
     <div style={styles.page}>
-      <div style={styles.pageHeader}>
-        <div>
-          <h1 style={styles.heading}>Drill Coach</h1>
-          <p style={styles.sub}>
-            Live practice drills with an AI coach. Sharpen your CX and rebuttal skills in real time.
-          </p>
-        </div>
-        {/* Speaker toggle */}
+      <div style={styles.pageHeaderRow}>
+        <PageHeader
+          icon="◆"
+          title="Drill Coach"
+          subtitle="Live practice drills with an AI coach. Sharpen your CX and rebuttal skills in real time."
+          accentColor="var(--accent-red)"
+        />
         <button
           type="button"
-          onClick={() => {
-            if (audioEnabled) stopSpeaking();
-            setAudioEnabled(prev => !prev);
-          }}
+          onClick={() => { if (audioEnabled) stopSpeaking(); setAudioEnabled(prev => !prev); }}
           title={audioEnabled ? 'Disable coach voice' : 'Enable coach voice'}
           style={styles.speakerBtn}
         >
@@ -322,43 +349,41 @@ export default function DrillPanel() {
           {/* Drill type */}
           <div className="field">
             <label>Drill Type</label>
-            <div style={styles.toggleRow}>
-              {DRILL_TYPES.map(({ value, label }) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setDrillType(value)}
-                  disabled={isStreaming}
-                  style={{
-                    ...styles.toggleBtn,
-                    ...(drillType === value ? styles.toggleBtnActive : {}),
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              options={DRILL_TYPES.map(({ value, label }) => ({ value, label }))}
+              value={drillType}
+              onChange={setDrillType}
+              accentColor="var(--accent-red)"
+              disabled={isStreaming}
+            />
           </div>
 
           {/* Side */}
           <div className="field">
             <label>Your Side</label>
-            <div style={styles.toggleRow}>
-              {SIDES.map(s => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setSide(s)}
-                  disabled={isStreaming}
-                  style={{
-                    ...styles.toggleBtn,
-                    ...(side === s ? styles.toggleBtnActive : {}),
-                  }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              options={[{ value: 'Aff', label: 'Aff' }, { value: 'Neg', label: 'Neg' }]}
+              value={side}
+              onChange={setSide}
+              accentColor="var(--accent-red)"
+              disabled={isStreaming}
+            />
+          </div>
+
+          {/* Difficulty */}
+          <div className="field">
+            <label>Difficulty</label>
+            <SegmentedControl
+              options={[
+                { value: 'easy', label: 'Easy' },
+                { value: 'standard', label: 'Standard' },
+                { value: 'aggressive', label: 'Aggressive' },
+              ]}
+              value={difficulty}
+              onChange={setDifficulty}
+              accentColor="var(--accent-red)"
+              disabled={isStreaming}
+            />
           </div>
 
           {error && <div className="error-text">{error}</div>}
@@ -382,6 +407,12 @@ export default function DrillPanel() {
               <span style={styles.chatBadge}>
                 {drillType === 'cx' ? 'CX DRILL' : 'REBUTTAL DRILL'} — {side.toUpperCase()}
               </span>
+              {drillStarted && (
+                <span style={styles.timerBadge}>
+                  {formatTime(elapsedSecs)}
+                  {wpm > 0 && ` · ${wpm} WPM`}
+                </span>
+              )}
               {isListening && (
                 <span style={styles.listeningBadge}>
                   <span style={styles.listeningDot} />
@@ -476,31 +507,19 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
   },
-  pageHeader: {
+  pageHeaderRow: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 0,
-  },
-  heading: {
-    fontSize: 28,
-    fontWeight: 700,
-    color: '#e8e8f0',
-    marginBottom: 8,
-  },
-  sub: {
-    color: '#6868a0',
-    fontSize: 14,
-    marginBottom: 28,
   },
   speakerBtn: {
     background: 'transparent',
-    border: '1px solid #2a2a3a',
+    border: '1px solid var(--border)',
     borderRadius: 8,
     padding: '8px 12px',
     fontSize: 20,
     cursor: 'pointer',
-    color: '#e8e8f0',
+    color: 'var(--text-primary)',
     lineHeight: 1,
     transition: 'border-color 0.15s',
     marginTop: 4,
@@ -511,27 +530,6 @@ const styles = {
     gap: 16,
     maxWidth: 500,
   },
-  toggleRow: {
-    display: 'flex',
-    gap: 8,
-    marginTop: 2,
-  },
-  toggleBtn: {
-    background: '#1a1a24',
-    color: '#7070a0',
-    border: '1px solid #2a2a3a',
-    borderRadius: 8,
-    padding: '9px 24px',
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: 'pointer',
-    transition: 'all 0.15s',
-  },
-  toggleBtnActive: {
-    background: '#6c63ff',
-    color: '#fff',
-    border: '1px solid #6c63ff',
-  },
   btn: {
     alignSelf: 'flex-start',
     minWidth: 140,
@@ -539,8 +537,8 @@ const styles = {
   chatWrapper: {
     display: 'flex',
     flexDirection: 'column',
-    background: '#13131a',
-    border: '1px solid #2a2a3a',
+    background: 'var(--bg-surface)',
+    border: '1px solid var(--border)',
     borderRadius: 12,
     overflow: 'hidden',
   },
@@ -549,8 +547,8 @@ const styles = {
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '12px 18px',
-    borderBottom: '1px solid #1e1e2e',
-    background: '#1a1a24',
+    borderBottom: '1px solid var(--border-subtle)',
+    background: 'var(--bg-elevated)',
   },
   chatHeaderLeft: {
     display: 'flex',
@@ -565,8 +563,15 @@ const styles = {
   chatBadge: {
     fontSize: 11,
     fontWeight: 700,
-    color: '#6c63ff',
+    color: 'var(--accent-red)',
     letterSpacing: '0.1em',
+  },
+  timerBadge: {
+    fontSize: 11,
+    fontWeight: 700,
+    color: 'var(--text-muted)',
+    letterSpacing: '0.05em',
+    fontVariantNumeric: 'tabular-nums',
   },
   listeningBadge: {
     display: 'flex',
@@ -574,32 +579,32 @@ const styles = {
     gap: 6,
     fontSize: 11,
     fontWeight: 700,
-    color: '#ff4444',
+    color: 'var(--accent-red)',
     letterSpacing: '0.05em',
   },
   listeningDot: {
     width: 8,
     height: 8,
     borderRadius: '50%',
-    background: '#ff4444',
+    background: 'var(--accent-red)',
     animation: 'pulse 1s ease-in-out infinite',
     display: 'inline-block',
   },
   speakerBtnSmall: {
     background: 'transparent',
-    border: '1px solid #2a2a3a',
+    border: '1px solid var(--border)',
     borderRadius: 6,
     padding: '4px 8px',
     fontSize: 15,
     cursor: 'pointer',
-    color: '#e8e8f0',
+    color: 'var(--text-primary)',
     lineHeight: 1,
     transition: 'border-color 0.15s',
   },
   resetBtn: {
     background: 'transparent',
-    color: '#5a5a8a',
-    border: '1px solid #2a2a3a',
+    color: 'var(--text-muted)',
+    border: '1px solid var(--border)',
     borderRadius: 6,
     padding: '5px 14px',
     fontSize: 12,
@@ -620,31 +625,31 @@ const styles = {
     maxWidth: '88%',
   },
   messageCoach: {
-    background: '#1a1a2e',
-    border: '1px solid #2a2a4a',
+    background: 'var(--bg-surface)',
+    border: '1px solid var(--border-subtle)',
     alignSelf: 'flex-start',
   },
   messageUser: {
-    background: '#1e1e2e',
-    border: '1px solid #2a2a3a',
+    background: 'var(--bg-elevated)',
+    border: '1px solid var(--border)',
     alignSelf: 'flex-end',
   },
   messageLabel: {
     fontSize: 10,
     fontWeight: 700,
-    color: '#5a5a8a',
+    color: 'var(--text-muted)',
     letterSpacing: '0.1em',
     marginBottom: 6,
   },
   messageBody: {
     fontSize: 14,
-    color: '#e8e8f0',
+    color: 'var(--text-primary)',
     lineHeight: 1.65,
     whiteSpace: 'pre-wrap',
     wordBreak: 'break-word',
   },
   cursor: {
-    color: '#6c63ff',
+    color: 'var(--accent-violet)',
     animation: 'blink 1s step-end infinite',
     fontWeight: 'bold',
   },
@@ -652,8 +657,8 @@ const styles = {
     display: 'flex',
     gap: 10,
     padding: '14px 16px',
-    borderTop: '1px solid #1e1e2e',
-    background: '#1a1a24',
+    borderTop: '1px solid var(--border-subtle)',
+    background: 'var(--bg-elevated)',
     alignItems: 'center',
   },
   chatInput: {
@@ -661,15 +666,15 @@ const styles = {
     borderRadius: 8,
   },
   chatInputListening: {
-    borderColor: '#ff4444',
-    outline: '1px solid #ff4444',
+    borderColor: 'var(--accent-red)',
+    outline: '1px solid var(--accent-red)',
   },
   micBtn: {
     width: 40,
     height: 40,
     borderRadius: '50%',
     border: 'none',
-    background: '#2a2a3a',
+    background: 'var(--border)',
     color: '#fff',
     fontSize: 16,
     cursor: 'pointer',
@@ -681,8 +686,8 @@ const styles = {
     lineHeight: 1,
   },
   micBtnActive: {
-    background: '#8b0000',
-    animation: 'pulse 1s ease-in-out infinite',
+    background: 'var(--accent-red)',
+    animation: 'micRing 1s ease-in-out infinite',
   },
   sendBtn: {
     minWidth: 80,
