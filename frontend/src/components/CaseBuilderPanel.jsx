@@ -1,16 +1,16 @@
 import React, { useState } from 'react';
 import { streamPost } from '../hooks/useStream';
 import StreamOutput from './StreamOutput';
-
-const SIDES = ['Aff', 'Neg'];
+import PageHeader from './PageHeader';
+import SegmentedControl from './SegmentedControl';
 
 const STYLES = [
-  { value: 'philosophy', label: 'Philosophy' },
-  { value: 'larp',       label: 'LARP (Policy-Style)' },
-  { value: 'tricks',     label: 'Tricks' },
-  { value: 'kritik',     label: 'Kritik' },
-  { value: 'theory',     label: 'Theory' },
-  { value: 'traditional',label: 'Traditional' },
+  { value: 'philosophy',  label: 'Philosophy',  icon: '🏛' },
+  { value: 'larp',        label: 'LARP',         icon: '📜' },
+  { value: 'tricks',      label: 'Tricks',       icon: '🎭' },
+  { value: 'kritik',      label: 'Kritik',       icon: '⚙' },
+  { value: 'theory',      label: 'Theory',       icon: '⚖' },
+  { value: 'traditional', label: 'Traditional',  icon: '🎓' },
 ];
 
 const JUDGE_TYPES = [
@@ -28,12 +28,14 @@ export default function CaseBuilderPanel() {
   const [judgeType, setJudgeType] = useState('');
   const [output, setOutput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
+  const [caseDone, setCaseDone] = useState(false);
   const [error, setError] = useState('');
 
   async function handleBuild(e) {
     e.preventDefault();
     setError('');
     setOutput('');
+    setCaseDone(false);
     setIsStreaming(true);
 
     try {
@@ -45,7 +47,10 @@ export default function CaseBuilderPanel() {
           judge_type: judgeType || null,
         },
         (chunk) => setOutput(prev => prev + chunk),
-        () => setIsStreaming(false),
+        () => {
+          setIsStreaming(false);
+          setCaseDone(true);
+        },
       );
     } catch (err) {
       setError('Stream failed: ' + err.message);
@@ -55,63 +60,69 @@ export default function CaseBuilderPanel() {
 
   return (
     <div style={styles.page}>
-      <h1 style={styles.heading}>Case Builder</h1>
-      <p style={styles.sub}>
-        Generate a complete, competition-ready LD case tailored to your side, style, and judge.
-      </p>
+      <PageHeader
+        icon="◈"
+        title="Case Builder"
+        subtitle="Generate a complete, competition-ready LD case tailored to your side, style, and judge."
+        accentColor="var(--accent-violet)"
+      />
 
       <form onSubmit={handleBuild} style={styles.form}>
         {/* Side toggle */}
         <div className="field">
           <label>Side</label>
-          <div style={styles.toggleRow}>
-            {SIDES.map(s => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setSide(s)}
-                disabled={isStreaming}
-                style={{
-                  ...styles.toggleBtn,
-                  ...(side === s ? styles.toggleBtnActive : {}),
-                }}
-              >
-                {s}
-              </button>
-            ))}
+          <SegmentedControl
+            options={[{ value: 'Aff', label: 'Aff' }, { value: 'Neg', label: 'Neg' }]}
+            value={side}
+            onChange={setSide}
+            accentColor="var(--accent-violet)"
+            disabled={isStreaming}
+          />
+        </div>
+
+        {/* Debate Style cards */}
+        <div className="field">
+          <label>Debate Style</label>
+          <div style={styles.styleGrid}>
+            {STYLES.map(({ value, label, icon }) => {
+              const active = style === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={isStreaming}
+                  onClick={() => setStyle(value)}
+                  style={{
+                    ...styles.styleCard,
+                    border: active
+                      ? '1px solid var(--accent-violet)'
+                      : '1px solid var(--border)',
+                    background: active
+                      ? 'var(--bg-elevated)'
+                      : 'var(--bg-surface)',
+                  }}
+                >
+                  <span style={styles.styleIcon}>{icon}</span>
+                  <span style={styles.styleLabel}>{label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div style={styles.row}>
-          {/* Style */}
-          <div className="field" style={styles.fieldWide}>
-            <label>Debate Style</label>
-            <select
-              value={style}
-              onChange={e => setStyle(e.target.value)}
-              disabled={isStreaming}
-              style={styles.select}
-            >
-              {STYLES.map(({ value, label }) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Judge Type */}
-          <div className="field" style={styles.fieldWide}>
-            <label>Judge Type (optional)</label>
-            <select
-              value={judgeType}
-              onChange={e => setJudgeType(e.target.value)}
-              disabled={isStreaming}
-              style={styles.select}
-            >
-              {JUDGE_TYPES.map(({ value, label }) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </div>
+        {/* Judge Type */}
+        <div className="field" style={styles.fieldNarrow}>
+          <label>Judge Type (optional)</label>
+          <select
+            value={judgeType}
+            onChange={e => setJudgeType(e.target.value)}
+            disabled={isStreaming}
+            style={styles.select}
+          >
+            {JUDGE_TYPES.map(({ value, label }) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
         </div>
 
         {error && <div className="error-text">{error}</div>}
@@ -126,7 +137,23 @@ export default function CaseBuilderPanel() {
         </button>
       </form>
 
-      <StreamOutput content={output} isStreaming={isStreaming} />
+      <StreamOutput content={output} isStreaming={isStreaming} accentColor="var(--accent-violet)" />
+
+      {caseDone && (
+        <div style={{ marginTop: 20 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => alert('Block file generation coming soon!')}
+            disabled={isStreaming}
+          >
+            Generate Block File
+          </button>
+          <span style={{ marginLeft: 12, fontSize: 12, color: 'var(--text-muted)' }}>
+            Pre-emptive blocks against the most common responses to this case
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -136,51 +163,39 @@ const styles = {
     padding: '36px 40px',
     maxWidth: 900,
   },
-  heading: {
-    fontSize: 28,
-    fontWeight: 700,
-    color: '#e8e8f0',
-    marginBottom: 8,
-  },
-  sub: {
-    color: '#6868a0',
-    fontSize: 14,
-    marginBottom: 28,
-  },
   form: {
     display: 'flex',
     flexDirection: 'column',
     gap: 16,
   },
-  row: {
+  styleGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(3, 1fr)',
+    gap: 10,
+    marginTop: 6,
+  },
+  styleCard: {
     display: 'flex',
-    gap: 16,
-    flexWrap: 'wrap',
-  },
-  fieldWide: {
-    flex: 1,
-    minWidth: 200,
-  },
-  toggleRow: {
-    display: 'flex',
-    gap: 8,
-    marginTop: 2,
-  },
-  toggleBtn: {
-    background: '#1a1a24',
-    color: '#7070a0',
-    border: '1px solid #2a2a3a',
-    borderRadius: 8,
-    padding: '9px 28px',
-    fontSize: 14,
-    fontWeight: 600,
+    alignItems: 'center',
+    gap: 10,
+    padding: '12px 16px',
+    borderRadius: 'var(--radius-md)',
     cursor: 'pointer',
     transition: 'all 0.15s',
+    textAlign: 'left',
+    outline: 'none',
   },
-  toggleBtnActive: {
-    background: '#6c63ff',
-    color: '#fff',
-    border: '1px solid #6c63ff',
+  styleIcon: {
+    fontSize: 18,
+    lineHeight: 1,
+  },
+  styleLabel: {
+    fontSize: 14,
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+  },
+  fieldNarrow: {
+    maxWidth: 320,
   },
   select: {
     width: '100%',
