@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { streamPost } from '../hooks/useStream';
 import StreamOutput from './StreamOutput';
+import PageHeader from './PageHeader';
 
 export default function JudgePanel() {
   const [paradigmText, setParadigmText] = useState('');
@@ -33,11 +34,12 @@ export default function JudgePanel() {
 
   return (
     <div style={styles.page}>
-      <h1 style={styles.heading}>Judge Adaptation</h1>
-      <p style={styles.sub}>
-        Paste your judge's paradigm from Tabroom. Get a classified breakdown, speed recommendations,
-        and a tailored strategy to win their ballot.
-      </p>
+      <PageHeader
+        icon="◉"
+        title="Judge Adaptation"
+        subtitle="Paste your judge's paradigm from Tabroom. Get a classified breakdown, speed recommendations, and a tailored strategy to win their ballot."
+        accentColor="var(--accent-gold)"
+      />
 
       <form onSubmit={handleAnalyze} style={styles.form}>
         <div className="field">
@@ -64,7 +66,7 @@ export default function JudgePanel() {
         </button>
       </form>
 
-      <StreamOutput content={output} isStreaming={isStreaming} />
+      <StreamOutput content={output} isStreaming={isStreaming} accentColor="var(--accent-gold)" />
     </div>
   );
 }
@@ -73,17 +75,6 @@ const styles = {
   page: {
     padding: '36px 40px',
     maxWidth: 900,
-  },
-  heading: {
-    fontSize: 28,
-    fontWeight: 700,
-    color: '#e8e8f0',
-    marginBottom: 8,
-  },
-  sub: {
-    color: '#6868a0',
-    fontSize: 14,
-    marginBottom: 28,
   },
   form: {
     display: 'flex',
