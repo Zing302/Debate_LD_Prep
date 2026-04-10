@@ -33,7 +33,11 @@ data/training/
 .DS_Store
 .AppleDouble
 
-# ── IDE ────────────────────────────────────────────────────
+# ── IDE / Claude ───────────────────────────────────────────
 .cursor/
 .vscode/
+.claude/
 *.swp
+
+# ── Git worktrees ──────────────────────────────────────────
+.worktrees/
