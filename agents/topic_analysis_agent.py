@@ -64,6 +64,9 @@ class TopicAnalysisAgent(BaseAgent):
     def _build_system_prompt(self) -> str:
         return SYSTEM_PROMPT
 
+    async def run(self, user_input: str, context: dict | None = None) -> str:
+        return self.ask(user_input, context=str(context) if context else "")
+
     def analyze_topic(self, memory: "SessionMemory | None" = None):
         """
         Stream a full topic analysis for the current resolution.
