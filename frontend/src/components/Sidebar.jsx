@@ -28,7 +28,7 @@ export default function Sidebar() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setTopicSaved(true);
       setTimeout(() => setTopicSaved(false), 2500);
-    } catch (err) {
+    } catch {
       setTopicError('Failed to set topic');
     }
   }
@@ -71,14 +71,12 @@ export default function Sidebar() {
           <NavLink
             key={to}
             to={to}
-            style={({ isActive }) => ({
-              ...styles.navLink,
-              ...(isActive ? styles.navLinkActive : {}),
-            })}
+            className={({ isActive }) =>
+              `nav-link${isActive ? ' nav-link--active' : ''}`
+            }
           >
             <span style={styles.navIcon}>{icon}</span>
             <span>{label}</span>
-            {/* active bar rendered via left border on container */}
           </NavLink>
         ))}
       </nav>
@@ -157,7 +155,8 @@ const styles = {
     color: '#fff',
     border: 'none',
     borderRadius: 6,
-    padding: '7px 12px',
+    padding: '10px 12px',
+    minHeight: 44,
     fontSize: 12,
     fontWeight: 600,
     cursor: 'pointer',
@@ -168,7 +167,8 @@ const styles = {
     color: '#fff',
     border: 'none',
     borderRadius: 6,
-    padding: '7px 12px',
+    padding: '10px 12px',
+    minHeight: 44,
     fontSize: 12,
     fontWeight: 600,
     cursor: 'default',
@@ -187,23 +187,6 @@ const styles = {
     flexDirection: 'column',
     padding: '10px 0',
     flex: 1,
-  },
-  navLink: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    padding: '10px 18px',
-    color: '#7070a0',
-    textDecoration: 'none',
-    fontSize: 13,
-    fontWeight: 500,
-    borderLeft: '3px solid transparent',
-    transition: 'all 0.15s ease',
-  },
-  navLinkActive: {
-    color: '#c8c4ff',
-    background: '#1a1a2e',
-    borderLeft: '3px solid #6c63ff',
   },
   navIcon: {
     fontSize: 16,

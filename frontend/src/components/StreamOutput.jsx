@@ -13,7 +13,7 @@ export default function StreamOutput({ content, isStreaming }) {
   if (!content && !isStreaming) return null;
 
   return (
-    <div style={styles.card}>
+    <div className={`stream-card${isStreaming ? ' stream-card--streaming' : ''}`} style={styles.card}>
       <div style={styles.content}>
         <ReactMarkdown
           components={{
@@ -41,13 +41,7 @@ export default function StreamOutput({ content, isStreaming }) {
 
 const styles = {
   card: {
-    background: '#1a1a24',
-    border: '1px solid #2a2a3a',
-    borderRadius: '12px',
-    padding: '24px 28px',
-    marginTop: '20px',
-    maxHeight: '72vh',
-    overflowY: 'auto',
+    /* layout/overflow only — colors handled by .stream-card CSS class */
   },
   content: {
     color: '#e8e8f0',
@@ -73,9 +67,4 @@ const styles = {
   },
 };
 
-if (typeof document !== 'undefined' && !document.getElementById('blink-style')) {
-  const style = document.createElement('style');
-  style.id = 'blink-style';
-  style.textContent = `@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }`;
-  document.head.appendChild(style);
-}
+/* blink keyframe is defined in index.css */

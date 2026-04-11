@@ -219,15 +219,23 @@ def scout_opponent(req: ScoutRequest):
     def run():
         import json
         scouting_data = agent._fetch_opponent_data(req.name, req.school, "hsld25")
-        if scouting_data:
-            # Truncate to keep prompt under token limits
-            truncated = {"school": scouting_data.get("school", ""), "teams": []}
-            for team in scouting_data.get("teams", [])[:2]:
-                truncated["teams"].append({
-                    "debater": team.get("debater", ""),
-                    "rounds": team.get("rounds", [])[:30],
-                    "cites": team.get("cites", [])[:15],
-                })
+        # Only count as "found" if at least one matched team has actual rounds or cites.
+        # Index fuzzy-matches can return teams with 0 rounds/cites (e.g. debaters who
+        # registered but never disclosed), which would send empty data to the LLM.
+        teams_with_data = [
+            {
+                "debater": t.get("debater", ""),
+                "rounds": t.get("rounds", [])[:30],
+                "cites": t.get("cites", [])[:15],
+            }
+            for t in (scouting_data or {}).get("teams", [])
+            if t.get("rounds") or t.get("cites")
+        ][:2]
+        if teams_with_data:
+            truncated = {
+                "school": scouting_data.get("school", ""),
+                "teams": teams_with_data,
+            }
             prompt = (
                 f"Analyze this opponent's disclosure record and provide a complete scouting report:\n\n"
                 f"OPPONENT: {req.name} ({req.school})\n\n"
@@ -261,15 +269,20 @@ def scout_opponent_pov(req: ScoutRequest):
     def run():
         import json
         scouting_data = agent._fetch_opponent_data(req.name, req.school, "hsld25")
-        if scouting_data:
-            # Truncate to keep prompt under token limits
-            truncated = {"school": scouting_data.get("school", ""), "teams": []}
-            for team in scouting_data.get("teams", [])[:2]:
-                truncated["teams"].append({
-                    "debater": team.get("debater", ""),
-                    "rounds": team.get("rounds", [])[:30],
-                    "cites": team.get("cites", [])[:15],
-                })
+        teams_with_data = [
+            {
+                "debater": t.get("debater", ""),
+                "rounds": t.get("rounds", [])[:30],
+                "cites": t.get("cites", [])[:15],
+            }
+            for t in (scouting_data or {}).get("teams", [])
+            if t.get("rounds") or t.get("cites")
+        ][:2]
+        if teams_with_data:
+            truncated = {
+                "school": scouting_data.get("school", ""),
+                "teams": teams_with_data,
+            }
             return agent.scout_opponent_pov(
                 opponent_name=req.name,
                 school=req.school,

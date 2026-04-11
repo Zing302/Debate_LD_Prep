@@ -64,17 +64,14 @@ export default function CaseBuilderPanel() {
         {/* Side toggle */}
         <div className="field">
           <label>Side</label>
-          <div style={styles.toggleRow}>
+          <div className="seg-group">
             {SIDES.map(s => (
               <button
                 key={s}
                 type="button"
                 onClick={() => setSide(s)}
                 disabled={isStreaming}
-                style={{
-                  ...styles.toggleBtn,
-                  ...(side === s ? styles.toggleBtnActive : {}),
-                }}
+                className={`seg-btn${side === s ? ' seg-btn--active' : ''}`}
               >
                 {s}
               </button>
@@ -160,27 +157,6 @@ const styles = {
   fieldWide: {
     flex: 1,
     minWidth: 200,
-  },
-  toggleRow: {
-    display: 'flex',
-    gap: 8,
-    marginTop: 2,
-  },
-  toggleBtn: {
-    background: '#1a1a24',
-    color: '#7070a0',
-    border: '1px solid #2a2a3a',
-    borderRadius: 8,
-    padding: '9px 28px',
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: 'pointer',
-    transition: 'all 0.15s',
-  },
-  toggleBtnActive: {
-    background: '#6c63ff',
-    color: '#fff',
-    border: '1px solid #6c63ff',
   },
   select: {
     width: '100%',
