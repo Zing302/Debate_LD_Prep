@@ -7,6 +7,11 @@ const NAV_LINKS = [
   { to: '/strategy',       label: 'Strategy',      icon: '◎', accent: 'var(--accent-amber)' },
   { to: '/judge',          label: 'Judge',         icon: '◉', accent: 'var(--accent-gold)' },
   { to: '/drill',          label: 'Drill Coach',   icon: '◆', accent: 'var(--accent-red)' },
+  { to: '/topic-analysis', label: 'Topic',         icon: '◫', accent: 'var(--accent-teal)' },
+  { to: '/blocks',         label: 'Blocks',        icon: '▣', accent: 'var(--accent-violet)' },
+  { to: '/shells',         label: 'Shells',        icon: '◭', accent: 'var(--accent-amber)' },
+  { to: '/philosophy',     label: 'Philosophy',    icon: '◬', accent: 'var(--accent-violet)' },
+  { to: '/debrief',        label: 'Debrief',       icon: '◐', accent: 'var(--accent-green)' },
 ];
 
 export default function Sidebar() {

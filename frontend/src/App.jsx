@@ -7,6 +7,11 @@ import CaseBuilderPanel from './components/CaseBuilderPanel';
 import StrategyPanel from './components/StrategyPanel';
 import JudgePanel from './components/JudgePanel';
 import DrillPanel from './components/DrillPanel';
+import TopicAnalysisPanel from './components/TopicAnalysisPanel';
+import BlockLibraryPanel from './components/BlockLibraryPanel';
+import ShellGeneratorPanel from './components/ShellGeneratorPanel';
+import PhilosophyCoachPanel from './components/PhilosophyCoachPanel';
+import PostRoundDebriefPanel from './components/PostRoundDebriefPanel';
 
 function App() {
   return (
@@ -21,6 +26,11 @@ function App() {
             <Route path="/strategy"   element={<StrategyPanel />} />
             <Route path="/judge"      element={<JudgePanel />} />
             <Route path="/drill"      element={<DrillPanel />} />
+            <Route path="/topic-analysis" element={<TopicAnalysisPanel />} />
+            <Route path="/blocks"         element={<BlockLibraryPanel />} />
+            <Route path="/shells"         element={<ShellGeneratorPanel />} />
+            <Route path="/philosophy"     element={<PhilosophyCoachPanel />} />
+            <Route path="/debrief"        element={<PostRoundDebriefPanel />} />
             {/* Catch-all */}
             <Route path="*" element={<Navigate to="/scout" replace />} />
           </Routes>
@@ -35,7 +45,7 @@ const styles = {
     display: 'flex',
     minHeight: '100vh',
     width: '100%',
-    background: '#0f0f13',
+    background: 'var(--bg-base)',
   },
   main: {
     flex: 1,
