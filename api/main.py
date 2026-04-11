@@ -26,6 +26,11 @@ from agents.strategy_agent import StrategyAgent
 from agents.case_builder_agent import CaseBuilderAgent
 from agents.judge_adaptation_agent import JudgeAdaptationAgent
 from agents.drill_coach_agent import DrillCoachAgent
+from agents.topic_analysis_agent import TopicAnalysisAgent
+from agents.block_agent import BlockAgent
+from agents.shell_agent import ShellAgent
+from agents.philosophy_agent import PhilosophyAgent
+from agents.debrief_agent import DebriefAgent
 from data_pipeline.schema import Side, DebateStyle, JudgeType, Topic
 
 # ─── App Setup ────────────────────────────────────────────────────────────────
@@ -86,6 +91,48 @@ def get_drill_agent() -> DrillCoachAgent:
     return _drill_agent
 
 
+_topic_analysis_agent: Optional[TopicAnalysisAgent] = None
+_block_agent: Optional[BlockAgent] = None
+_shell_agent: Optional[ShellAgent] = None
+_philosophy_agent: Optional[PhilosophyAgent] = None
+_debrief_agent: Optional[DebriefAgent] = None
+
+
+def get_topic_analysis_agent() -> TopicAnalysisAgent:
+    global _topic_analysis_agent
+    if _topic_analysis_agent is None:
+        _topic_analysis_agent = TopicAnalysisAgent(**_AGENT_KWARGS)
+    return _topic_analysis_agent
+
+
+def get_block_agent() -> BlockAgent:
+    global _block_agent
+    if _block_agent is None:
+        _block_agent = BlockAgent(**_AGENT_KWARGS)
+    return _block_agent
+
+
+def get_shell_agent() -> ShellAgent:
+    global _shell_agent
+    if _shell_agent is None:
+        _shell_agent = ShellAgent(**_AGENT_KWARGS)
+    return _shell_agent
+
+
+def get_philosophy_agent() -> PhilosophyAgent:
+    global _philosophy_agent
+    if _philosophy_agent is None:
+        _philosophy_agent = PhilosophyAgent(**_AGENT_KWARGS)
+    return _philosophy_agent
+
+
+def get_debrief_agent() -> DebriefAgent:
+    global _debrief_agent
+    if _debrief_agent is None:
+        _debrief_agent = DebriefAgent(**_AGENT_KWARGS)
+    return _debrief_agent
+
+
 # ─── Streaming Helper ─────────────────────────────────────────────────────────
 
 def make_streaming_response(chunk_gen_fn) -> StreamingResponse:
@@ -139,10 +186,38 @@ class JudgeRequest(BaseModel):
 class DrillStartRequest(BaseModel):
     type: str   # "cx" or "rebuttal"
     side: str   # "Aff" or "Neg"
+    difficulty: str = "standard"  # "easy", "standard", or "aggressive"
 
 
 class DrillRespondRequest(BaseModel):
     message: str
+
+
+class TopicAnalysisRequest(BaseModel):
+    pass  # uses session topic from memory
+
+
+class BlockRequest(BaseModel):
+    argument: str
+    side: str          # "Aff" or "Neg"
+    response_type: str  # "deny", "turn", or "concede_extend"
+
+
+class ShellRequest(BaseModel):
+    type: str           # "theory" or "kritik"
+    violation: str      # description of what's being indicted / thesis
+    interp: str = ""    # optional pre-written interp or alt
+
+
+class PhilosophyRequest(BaseModel):
+    framework: str       # e.g. "Kant", "Utilitarianism", "Contractualism"
+    apply_to_topic: bool = True
+
+
+class DebriefRequest(BaseModel):
+    notes: str           # round notes (freeform)
+    side: str            # "Aff" or "Neg"
+    result: str          # "win" or "loss"
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
@@ -428,6 +503,14 @@ def drill_start(req: DrillStartRequest):
         else "Resolved: This is a practice drill. No resolution has been set."
     )
 
+    # Map frontend difficulty values to agent difficulty levels
+    difficulty_map = {
+        "easy": "beginner",
+        "standard": "intermediate",
+        "aggressive": "advanced",
+    }
+    agent_difficulty = difficulty_map.get(req.difficulty, "intermediate")
+
     def run():
         if req.type == "cx":
             # Get user's case from memory or use a placeholder
@@ -443,12 +526,14 @@ def drill_start(req: DrillStartRequest):
             return agent.start_cx_drill(
                 case_text=case_text,
                 side=side,
+                difficulty=agent_difficulty,
                 memory=_memory,
             )
         else:
             return agent.start_rebuttal_drill(
                 resolution=resolution,
                 side=side,
+                difficulty=agent_difficulty,
                 memory=_memory,
             )
 
@@ -479,3 +564,65 @@ def drill_respond(req: DrillRespondRequest):
         return response
 
     return make_streaming_response(run)
+
+
+@app.post("/api/topic-analysis")
+def topic_analysis(_req: TopicAnalysisRequest):
+    """Stream a full topic analysis for the current resolution."""
+    agent = get_topic_analysis_agent()
+    return make_streaming_response(lambda: agent.analyze_topic(memory=_memory))
+
+
+@app.post("/api/blocks")
+def generate_block(req: BlockRequest):
+    """Generate a complete structured block against an argument."""
+    agent = get_block_agent()
+    return make_streaming_response(
+        lambda: agent.generate_block(
+            argument=req.argument,
+            side=req.side,
+            response_type=req.response_type,
+            memory=_memory,
+        )
+    )
+
+
+@app.post("/api/shells")
+def generate_shell(req: ShellRequest):
+    """Generate a complete theory or kritik shell."""
+    agent = get_shell_agent()
+    return make_streaming_response(
+        lambda: agent.generate_shell(
+            shell_type=req.type,
+            violation=req.violation,
+            interp=req.interp,
+            memory=_memory,
+        )
+    )
+
+
+@app.post("/api/philosophy")
+def philosophy_coach(req: PhilosophyRequest):
+    """Explain a philosophical framework and apply it to the current resolution."""
+    agent = get_philosophy_agent()
+    return make_streaming_response(
+        lambda: agent.explain_framework(
+            framework=req.framework,
+            apply_to_topic=req.apply_to_topic,
+            memory=_memory,
+        )
+    )
+
+
+@app.post("/api/debrief")
+def post_round_debrief(req: DebriefRequest):
+    """Generate a structured post-round debrief."""
+    agent = get_debrief_agent()
+    return make_streaming_response(
+        lambda: agent.debrief_round(
+            notes=req.notes,
+            side=req.side,
+            result=req.result,
+            memory=_memory,
+        )
+    )
