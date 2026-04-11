@@ -1,6 +1,18 @@
 import React, { useState } from 'react';
 import { streamPost } from '../hooks/useStream';
 import StreamOutput from './StreamOutput';
+import PageHeader from './PageHeader';
+import SegmentedControl from './SegmentedControl';
+
+const TAB_REPORT = 'report';
+const TAB_WEAKNESSES = 'weaknesses';
+const TAB_NEG_BLOCKS = 'neg_blocks';
+
+const TAB_OPTIONS = [
+  { value: TAB_REPORT, label: 'Scouting Report' },
+  { value: TAB_WEAKNESSES, label: 'Weaknesses' },
+  { value: TAB_NEG_BLOCKS, label: 'Neg Blocks' },
+];
 
 export default function ScoutPanel() {
   const [name, setName] = useState('');
@@ -17,6 +29,14 @@ export default function ScoutPanel() {
   const [isPovStreaming, setIsPovStreaming] = useState(false);
   const [povError, setPovError] = useState('');
 
+  // Neg blocks state
+  const [blocksOutput, setBlocksOutput] = useState('');
+  const [isBlocksStreaming, setIsBlocksStreaming] = useState(false);
+  const [blocksError, setBlocksError] = useState('');
+
+  // Tab state
+  const [activeTab, setActiveTab] = useState(TAB_REPORT);
+
   async function handleScout(e) {
     e.preventDefault();
     if (!name.trim()) {
@@ -28,6 +48,7 @@ export default function ScoutPanel() {
     setPovOutput('');
     setPovError('');
     setScoutDone(false);
+    setActiveTab(TAB_REPORT);
     setIsStreaming(true);
 
     try {
@@ -43,6 +64,23 @@ export default function ScoutPanel() {
     } catch (err) {
       setError('Stream failed: ' + err.message);
       setIsStreaming(false);
+    }
+  }
+
+  async function handleNegBlocks() {
+    setBlocksError('');
+    setBlocksOutput('');
+    setIsBlocksStreaming(true);
+    try {
+      await streamPost(
+        '/api/scout/blocks',
+        { name: name.trim(), school: school.trim() },
+        (chunk) => setBlocksOutput(prev => prev + chunk),
+        () => setIsBlocksStreaming(false),
+      );
+    } catch (err) {
+      setBlocksError('Stream failed: ' + err.message);
+      setIsBlocksStreaming(false);
     }
   }
 
@@ -64,12 +102,24 @@ export default function ScoutPanel() {
     }
   }
 
+  function handleTabChange(tab) {
+    setActiveTab(tab);
+    if (tab === TAB_WEAKNESSES && !povOutput && !isPovStreaming) {
+      handleScoutPov();
+    }
+    if (tab === TAB_NEG_BLOCKS && !blocksOutput && !isBlocksStreaming) {
+      handleNegBlocks();
+    }
+  }
+
   return (
     <div style={styles.page}>
-      <h1 style={styles.heading}>Opponent Scout</h1>
-      <p style={styles.sub}>
-        Look up an opponent's disclosure record and generate a strategic scouting report.
-      </p>
+      <PageHeader
+        icon="⬡"
+        title="Opponent Scout"
+        subtitle="Look up an opponent's disclosure record and generate a strategic scouting report."
+        accentColor="var(--accent-cyan)"
+      />
 
       <form onSubmit={handleScout} style={styles.form}>
         <div style={styles.row}>
@@ -81,7 +131,7 @@ export default function ScoutPanel() {
               onChange={e => setName(e.target.value)}
               placeholder="e.g. Alex Johnson"
               style={styles.input}
-              disabled={isStreaming || isPovStreaming}
+              disabled={isStreaming || isPovStreaming || isBlocksStreaming}
             />
           </div>
           <div className="field" style={styles.fieldWide}>
@@ -92,7 +142,7 @@ export default function ScoutPanel() {
               onChange={e => setSchool(e.target.value)}
               placeholder="e.g. Strake Jesuit"
               style={styles.input}
-              disabled={isStreaming || isPovStreaming}
+              disabled={isStreaming || isPovStreaming || isBlocksStreaming}
             />
           </div>
         </div>
@@ -102,65 +152,45 @@ export default function ScoutPanel() {
         <button
           type="submit"
           className="btn-primary"
-          disabled={isStreaming || isPovStreaming}
+          disabled={isStreaming || isPovStreaming || isBlocksStreaming}
           style={styles.btn}
         >
           {isStreaming ? 'Scouting...' : 'Scout Opponent'}
         </button>
       </form>
 
-      {/* Primary scouting report */}
-      {(output || isStreaming) && (
-        <div style={styles.reportSection}>
-          <StreamOutput content={output} isStreaming={isStreaming} />
+      {/* Tab bar — only appears after initial scout finishes */}
+      {scoutDone && (
+        <div style={styles.tabRow}>
+          <SegmentedControl
+            options={TAB_OPTIONS}
+            value={activeTab}
+            onChange={handleTabChange}
+            accentColor="var(--accent-cyan)"
+            disabled={isStreaming || isPovStreaming || isBlocksStreaming}
+          />
         </div>
       )}
 
-      {/* "Scout Their Weaknesses" button — only appears after initial scout finishes */}
-      {scoutDone && !isPovStreaming && !povOutput && (
-        <div style={styles.povButtonRow}>
-          <button
-            type="button"
-            onClick={handleScoutPov}
-            style={styles.povBtn}
-          >
-            Scout Their Weaknesses
-          </button>
-          <span style={styles.povBtnHint}>
-            Analyzes what arguments and strategies beat this opponent
-          </span>
+      {/* Tab content */}
+      {(output || isStreaming) && (!scoutDone || activeTab === TAB_REPORT) && (
+        <div style={styles.outputSection}>
+          <StreamOutput content={output} isStreaming={isStreaming} accentColor="var(--accent-cyan)" />
         </div>
       )}
 
-      {/* Re-run weaknesses button after it has already loaded */}
-      {scoutDone && !isPovStreaming && povOutput && (
-        <div style={styles.povButtonRow}>
-          <button
-            type="button"
-            onClick={handleScoutPov}
-            style={{ ...styles.povBtn, ...styles.povBtnSecondary }}
-          >
-            Re-analyze Weaknesses
-          </button>
+      {scoutDone && activeTab === TAB_WEAKNESSES && (
+        <div style={styles.outputSection}>
+          {povError && <div className="error-text" style={{ marginBottom: 12 }}>{povError}</div>}
+          <StreamOutput content={povOutput} isStreaming={isPovStreaming} accentColor="var(--accent-cyan)" />
         </div>
       )}
 
-      {/* Opponent POV / weaknesses section */}
-      {(povOutput || isPovStreaming) && (
-        <div style={styles.povSection}>
-          <div style={styles.povHeader}>
-            <span style={styles.povLabel}>What Beats Them</span>
-            <span style={styles.povSubLabel}>
-              Loss-pattern analysis — arguments and strategies that win against {name || 'this opponent'}
-            </span>
-          </div>
-          {povError && <div className="error-text" style={{ margin: '8px 16px' }}>{povError}</div>}
-          <StreamOutput content={povOutput} isStreaming={isPovStreaming} />
+      {scoutDone && activeTab === TAB_NEG_BLOCKS && (
+        <div style={styles.outputSection}>
+          {blocksError && <div className="error-text" style={{ marginBottom: 12 }}>{blocksError}</div>}
+          <StreamOutput content={blocksOutput} isStreaming={isBlocksStreaming} accentColor="var(--accent-cyan)" />
         </div>
-      )}
-
-      {!povOutput && !isPovStreaming && povError && (
-        <div className="error-text" style={{ marginTop: 12 }}>{povError}</div>
       )}
     </div>
   );
@@ -170,17 +200,6 @@ const styles = {
   page: {
     padding: '36px 40px',
     maxWidth: 900,
-  },
-  heading: {
-    fontSize: 28,
-    fontWeight: 700,
-    color: '#e8e8f0',
-    marginBottom: 8,
-  },
-  sub: {
-    color: '#6868a0',
-    fontSize: 14,
-    marginBottom: 28,
   },
   form: {
     display: 'flex',
@@ -203,59 +222,26 @@ const styles = {
     alignSelf: 'flex-start',
     minWidth: 160,
   },
-  reportSection: {
+  tabRow: {
+    marginTop: 28,
+    marginBottom: 20,
+  },
+  outputSection: {
     marginTop: 8,
   },
-  povButtonRow: {
+  disabledTab: {
+    marginTop: 24,
+    padding: '32px 24px',
+    background: 'var(--bg-elevated)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-lg)',
     display: 'flex',
     alignItems: 'center',
-    gap: 16,
-    marginTop: 20,
-    flexWrap: 'wrap',
+    justifyContent: 'center',
   },
-  povBtn: {
-    background: '#6c63ff',
-    color: '#fff',
-    border: 'none',
-    borderRadius: 8,
-    padding: '10px 22px',
+  disabledTabText: {
+    color: 'var(--text-muted)',
     fontSize: 14,
-    fontWeight: 700,
-    cursor: 'pointer',
-    transition: 'background 0.15s',
-    whiteSpace: 'nowrap',
-  },
-  povBtnSecondary: {
-    background: '#4a4480',
-  },
-  povBtnHint: {
-    color: '#6868a0',
-    fontSize: 13,
-  },
-  povSection: {
-    marginTop: 24,
-    background: '#1e1a2e',
-    border: '1px solid #3a2a5a',
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  povHeader: {
-    padding: '14px 20px',
-    borderBottom: '1px solid #3a2a5a',
-    background: '#221d38',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 4,
-  },
-  povLabel: {
-    fontSize: 13,
-    fontWeight: 700,
-    color: '#a78bfa',
-    letterSpacing: '0.08em',
-    textTransform: 'uppercase',
-  },
-  povSubLabel: {
-    fontSize: 12,
-    color: '#7060a0',
+    fontStyle: 'italic',
   },
 };

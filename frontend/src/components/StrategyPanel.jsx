@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { streamPost } from '../hooks/useStream';
 import StreamOutput from './StreamOutput';
-
-const SIDES = ['Aff', 'Neg'];
+import PageHeader from './PageHeader';
+import SegmentedControl from './SegmentedControl';
 
 export default function StrategyPanel() {
   const [side, setSide] = useState('Aff');
@@ -31,27 +31,23 @@ export default function StrategyPanel() {
 
   return (
     <div style={styles.page}>
-      <h1 style={styles.heading}>Strategy Advisor</h1>
-      <p style={styles.sub}>
-        Get a concrete, data-driven game plan for your upcoming round based on your session context.
-      </p>
+      <PageHeader
+        icon="◎"
+        title="Strategy Advisor"
+        subtitle="Get a concrete, data-driven game plan for your upcoming round based on your session context."
+        accentColor="var(--accent-amber)"
+      />
 
       <form onSubmit={handleStrategy} style={styles.form}>
         <div className="field">
           <label>Your Side</label>
-          <div className="seg-group">
-            {SIDES.map(s => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setSide(s)}
-                disabled={isStreaming}
-                className={`seg-btn${side === s ? ' seg-btn--active' : ''}`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            options={[{ value: 'Aff', label: 'Aff' }, { value: 'Neg', label: 'Neg' }]}
+            value={side}
+            onChange={setSide}
+            accentColor="var(--accent-amber)"
+            disabled={isStreaming}
+          />
         </div>
 
         <div style={styles.contextNote}>
@@ -71,7 +67,7 @@ export default function StrategyPanel() {
         </button>
       </form>
 
-      <StreamOutput content={output} isStreaming={isStreaming} />
+      <StreamOutput content={output} isStreaming={isStreaming} accentColor="var(--accent-amber)" />
     </div>
   );
 }
@@ -80,17 +76,6 @@ const styles = {
   page: {
     padding: '36px 40px',
     maxWidth: 900,
-  },
-  heading: {
-    fontSize: 28,
-    fontWeight: 700,
-    color: '#e8e8f0',
-    marginBottom: 8,
-  },
-  sub: {
-    color: '#6868a0',
-    fontSize: 14,
-    marginBottom: 28,
   },
   form: {
     display: 'flex',
@@ -101,16 +86,16 @@ const styles = {
     display: 'flex',
     alignItems: 'flex-start',
     gap: 8,
-    background: '#1a1a2e',
-    border: '1px solid #2a2a4a',
+    background: 'var(--bg-elevated)',
+    border: '1px solid var(--border)',
     borderRadius: 8,
     padding: '10px 14px',
     fontSize: 13,
-    color: '#8888cc',
+    color: 'var(--text-secondary)',
     lineHeight: 1.5,
   },
   infoIcon: {
-    color: '#6c63ff',
+    color: 'var(--accent-amber)',
     fontStyle: 'normal',
     fontWeight: 700,
     flexShrink: 0,

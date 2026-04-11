@@ -26,6 +26,11 @@ from agents.strategy_agent import StrategyAgent
 from agents.case_builder_agent import CaseBuilderAgent
 from agents.judge_adaptation_agent import JudgeAdaptationAgent
 from agents.drill_coach_agent import DrillCoachAgent
+from agents.topic_analysis_agent import TopicAnalysisAgent
+from agents.block_agent import BlockAgent
+from agents.shell_agent import ShellAgent
+from agents.philosophy_agent import PhilosophyAgent
+from agents.debrief_agent import DebriefAgent
 from data_pipeline.schema import Side, DebateStyle, JudgeType, Topic
 
 # ─── App Setup ────────────────────────────────────────────────────────────────
@@ -86,6 +91,48 @@ def get_drill_agent() -> DrillCoachAgent:
     return _drill_agent
 
 
+_topic_analysis_agent: Optional[TopicAnalysisAgent] = None
+_block_agent: Optional[BlockAgent] = None
+_shell_agent: Optional[ShellAgent] = None
+_philosophy_agent: Optional[PhilosophyAgent] = None
+_debrief_agent: Optional[DebriefAgent] = None
+
+
+def get_topic_analysis_agent() -> TopicAnalysisAgent:
+    global _topic_analysis_agent
+    if _topic_analysis_agent is None:
+        _topic_analysis_agent = TopicAnalysisAgent(**_AGENT_KWARGS)
+    return _topic_analysis_agent
+
+
+def get_block_agent() -> BlockAgent:
+    global _block_agent
+    if _block_agent is None:
+        _block_agent = BlockAgent(**_AGENT_KWARGS)
+    return _block_agent
+
+
+def get_shell_agent() -> ShellAgent:
+    global _shell_agent
+    if _shell_agent is None:
+        _shell_agent = ShellAgent(**_AGENT_KWARGS)
+    return _shell_agent
+
+
+def get_philosophy_agent() -> PhilosophyAgent:
+    global _philosophy_agent
+    if _philosophy_agent is None:
+        _philosophy_agent = PhilosophyAgent(**_AGENT_KWARGS)
+    return _philosophy_agent
+
+
+def get_debrief_agent() -> DebriefAgent:
+    global _debrief_agent
+    if _debrief_agent is None:
+        _debrief_agent = DebriefAgent(**_AGENT_KWARGS)
+    return _debrief_agent
+
+
 # ─── Streaming Helper ─────────────────────────────────────────────────────────
 
 def make_streaming_response(chunk_gen_fn) -> StreamingResponse:
@@ -139,10 +186,38 @@ class JudgeRequest(BaseModel):
 class DrillStartRequest(BaseModel):
     type: str   # "cx" or "rebuttal"
     side: str   # "Aff" or "Neg"
+    difficulty: str = "standard"  # "easy", "standard", or "aggressive"
 
 
 class DrillRespondRequest(BaseModel):
     message: str
+
+
+class TopicAnalysisRequest(BaseModel):
+    pass  # uses session topic from memory
+
+
+class BlockRequest(BaseModel):
+    argument: str
+    side: str          # "Aff" or "Neg"
+    response_type: str  # "deny", "turn", or "concede_extend"
+
+
+class ShellRequest(BaseModel):
+    type: str           # "theory" or "kritik"
+    violation: str      # description of what's being indicted / thesis
+    interp: str = ""    # optional pre-written interp or alt
+
+
+class PhilosophyRequest(BaseModel):
+    framework: str       # e.g. "Kant", "Utilitarianism", "Contractualism"
+    apply_to_topic: bool = True
+
+
+class DebriefRequest(BaseModel):
+    notes: str           # round notes (freeform)
+    side: str            # "Aff" or "Neg"
+    result: str          # "win" or "loss"
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
@@ -441,6 +516,14 @@ def drill_start(req: DrillStartRequest):
         else "Resolved: This is a practice drill. No resolution has been set."
     )
 
+    # Map frontend difficulty values to agent difficulty levels
+    difficulty_map = {
+        "easy": "beginner",
+        "standard": "intermediate",
+        "aggressive": "advanced",
+    }
+    agent_difficulty = difficulty_map.get(req.difficulty, "intermediate")
+
     def run():
         if req.type == "cx":
             # Get user's case from memory or use a placeholder
@@ -456,12 +539,14 @@ def drill_start(req: DrillStartRequest):
             return agent.start_cx_drill(
                 case_text=case_text,
                 side=side,
+                difficulty=agent_difficulty,
                 memory=_memory,
             )
         else:
             return agent.start_rebuttal_drill(
                 resolution=resolution,
                 side=side,
+                difficulty=agent_difficulty,
                 memory=_memory,
             )
 
@@ -490,5 +575,129 @@ def drill_respond(req: DrillRespondRequest):
         )
         _memory.add_message("assistant", response)
         return response
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/topic-analysis")
+def topic_analysis(_req: TopicAnalysisRequest):
+    """Stream a full topic analysis for the current resolution."""
+    agent = get_topic_analysis_agent()
+    return make_streaming_response(lambda: agent.analyze_topic(memory=_memory))
+
+
+@app.post("/api/blocks")
+def generate_block(req: BlockRequest):
+    """Generate a complete structured block against an argument."""
+    agent = get_block_agent()
+    return make_streaming_response(
+        lambda: agent.generate_block(
+            argument=req.argument,
+            side=req.side,
+            response_type=req.response_type,
+            memory=_memory,
+        )
+    )
+
+
+@app.post("/api/shells")
+def generate_shell(req: ShellRequest):
+    """Generate a complete theory or kritik shell."""
+    agent = get_shell_agent()
+    return make_streaming_response(
+        lambda: agent.generate_shell(
+            shell_type=req.type,
+            violation=req.violation,
+            interp=req.interp,
+            memory=_memory,
+        )
+    )
+
+
+@app.post("/api/philosophy")
+def philosophy_coach(req: PhilosophyRequest):
+    """Explain a philosophical framework and apply it to the current resolution."""
+    agent = get_philosophy_agent()
+    return make_streaming_response(
+        lambda: agent.explain_framework(
+            framework=req.framework,
+            apply_to_topic=req.apply_to_topic,
+            memory=_memory,
+        )
+    )
+
+
+@app.post("/api/debrief")
+def post_round_debrief(req: DebriefRequest):
+    """Generate a structured post-round debrief."""
+    agent = get_debrief_agent()
+    return make_streaming_response(
+        lambda: agent.debrief_round(
+            notes=req.notes,
+            side=req.side,
+            result=req.result,
+            memory=_memory,
+        )
+    )
+
+
+@app.post("/api/scout/blocks")
+def scout_neg_blocks(req: ScoutRequest):
+    """Generate neg blocks against a scouted opponent's known case."""
+    agent = get_block_agent()
+
+    def run():
+        name = req.name or (_memory.opponent_name or "opponent")
+        school = req.school or (_memory.opponent_school or "")
+        scouting_notes = _memory.scouting_notes or ""
+        resolution = _memory.current_topic.resolution if _memory.current_topic else ""
+        prompt = (
+            f"Generate complete neg blocks against {name}'s ({school}) known case.\n\n"
+            f"Resolution: {resolution}\n\n"
+            f"Scouting notes:\n{scouting_notes[:3000] if scouting_notes else 'No scouting data available — generate generic blocks against the most common Aff positions for this resolution.'}\n\n"
+            "Produce 3-4 complete neg blocks targeting the specific arguments this opponent runs. "
+            "For each: tag line, 2-3 responses with warrants, extension, impact, voting issue."
+        )
+        return agent.stream_ask(prompt, context=_memory.get_full_context())
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/case/blocks")
+def case_block_file(req: TopicAnalysisRequest):
+    """Generate pre-emptive blocks against the most common responses to your built case."""
+    agent = get_block_agent()
+
+    def run():
+        last_case = None
+        if _memory.my_aff_cases:
+            last_case = _memory.my_aff_cases[-1].full_text
+        elif _memory.my_neg_cases:
+            last_case = _memory.my_neg_cases[-1].full_text
+
+        resolution = _memory.current_topic.resolution if _memory.current_topic else ""
+        case_snippet = (last_case[:2000] if last_case else f"A standard case for the resolution: {resolution}")
+
+        prompt = (
+            f"Generate pre-emptive blocks against the most common responses to this case.\n\n"
+            f"Resolution: {resolution}\n\nCase:\n{case_snippet}\n\n"
+            "Produce blocks against the 4 most likely attacks on this case. "
+            "For each: tag line, deny/turn responses with warrants, extension, impact, voting issue."
+        )
+        return agent.stream_ask(prompt, context=_memory.get_full_context())
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/drill/debrief")
+def drill_debrief(req: DrillRespondRequest):
+    """Auto-debrief after a drill session ends."""
+    agent = get_debrief_agent()
+
+    def run():
+        recent = _memory.conversation_history[-20:] if _memory.conversation_history else []
+        transcript = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in recent)
+        notes = f"Drill transcript:\n{transcript}\n\nUser message: {req.message}"
+        return agent.debrief_round(notes=notes, side="Aff", result="practice", memory=_memory)
 
     return make_streaming_response(run)

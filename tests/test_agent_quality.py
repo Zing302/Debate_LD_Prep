@@ -655,3 +655,14 @@ class TestOrchestratorSystemPrompt:
     def test_speech_feedback_routes_correctly(self):
         assert self.orch._classify_intent("give me feedback on my 1ar") == "evaluate_speech"
         assert self.orch._classify_intent("how did i do on that speech") == "evaluate_speech"
+
+
+# ─── ShellAgent ────────────────────────────────────────────────────────────────
+
+from agents.shell_agent import ShellAgent
+
+
+def test_shell_agent_instantiates():
+    agent = ShellAgent(provider="anthropic", model="claude-sonnet-4-6")
+    assert agent.name == "Shell"
+    assert "shell" in agent._system_prompt.lower()
