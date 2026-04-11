@@ -626,3 +626,65 @@ def post_round_debrief(req: DebriefRequest):
             memory=_memory,
         )
     )
+
+
+@app.post("/api/scout/blocks")
+def scout_neg_blocks(req: ScoutRequest):
+    """Generate neg blocks against a scouted opponent's known case."""
+    agent = get_block_agent()
+
+    def run():
+        name = req.name or (_memory.opponent_name or "opponent")
+        school = req.school or (_memory.opponent_school or "")
+        scouting_notes = _memory.scouting_notes or ""
+        resolution = _memory.current_topic.resolution if _memory.current_topic else ""
+        prompt = (
+            f"Generate complete neg blocks against {name}'s ({school}) known case.\n\n"
+            f"Resolution: {resolution}\n\n"
+            f"Scouting notes:\n{scouting_notes[:3000] if scouting_notes else 'No scouting data available — generate generic blocks against the most common Aff positions for this resolution.'}\n\n"
+            "Produce 3-4 complete neg blocks targeting the specific arguments this opponent runs. "
+            "For each: tag line, 2-3 responses with warrants, extension, impact, voting issue."
+        )
+        return agent.stream_ask(prompt, context=_memory.get_full_context())
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/case/blocks")
+def case_block_file(req: TopicAnalysisRequest):
+    """Generate pre-emptive blocks against the most common responses to your built case."""
+    agent = get_block_agent()
+
+    def run():
+        last_case = None
+        if _memory.my_aff_cases:
+            last_case = _memory.my_aff_cases[-1].full_text
+        elif _memory.my_neg_cases:
+            last_case = _memory.my_neg_cases[-1].full_text
+
+        resolution = _memory.current_topic.resolution if _memory.current_topic else ""
+        case_snippet = (last_case[:2000] if last_case else f"A standard case for the resolution: {resolution}")
+
+        prompt = (
+            f"Generate pre-emptive blocks against the most common responses to this case.\n\n"
+            f"Resolution: {resolution}\n\nCase:\n{case_snippet}\n\n"
+            "Produce blocks against the 4 most likely attacks on this case. "
+            "For each: tag line, deny/turn responses with warrants, extension, impact, voting issue."
+        )
+        return agent.stream_ask(prompt, context=_memory.get_full_context())
+
+    return make_streaming_response(run)
+
+
+@app.post("/api/drill/debrief")
+def drill_debrief(req: DrillRespondRequest):
+    """Auto-debrief after a drill session ends."""
+    agent = get_debrief_agent()
+
+    def run():
+        recent = _memory.conversation_history[-20:] if _memory.conversation_history else []
+        transcript = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in recent)
+        notes = f"Drill transcript:\n{transcript}\n\nUser message: {req.message}"
+        return agent.debrief_round(notes=notes, side="Aff", result="practice", memory=_memory)
+
+    return make_streaming_response(run)

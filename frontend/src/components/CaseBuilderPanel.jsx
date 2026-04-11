@@ -30,6 +30,23 @@ export default function CaseBuilderPanel() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [caseDone, setCaseDone] = useState(false);
   const [error, setError] = useState('');
+  const [blockFileOutput, setBlockFileOutput] = useState('');
+  const [isBlockFileStreaming, setIsBlockFileStreaming] = useState(false);
+
+  async function handleBlockFile() {
+    setBlockFileOutput('');
+    setIsBlockFileStreaming(true);
+    try {
+      await streamPost(
+        '/api/case/blocks',
+        {},
+        (chunk) => setBlockFileOutput(prev => prev + chunk),
+        () => setIsBlockFileStreaming(false),
+      );
+    } catch {
+      setIsBlockFileStreaming(false);
+    }
+  }
 
   async function handleBuild(e) {
     e.preventDefault();
@@ -141,17 +158,22 @@ export default function CaseBuilderPanel() {
 
       {caseDone && (
         <div style={{ marginTop: 20 }}>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => alert('Block file generation coming soon!')}
-            disabled={isStreaming}
-          >
-            Generate Block File
-          </button>
-          <span style={{ marginLeft: 12, fontSize: 12, color: 'var(--text-muted)' }}>
-            Pre-emptive blocks against the most common responses to this case
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleBlockFile}
+              disabled={isStreaming || isBlockFileStreaming}
+            >
+              {isBlockFileStreaming ? 'Generating...' : 'Generate Block File'}
+            </button>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Pre-emptive blocks against the most common responses to this case
+            </span>
+          </div>
+          {blockFileOutput || isBlockFileStreaming ? (
+            <StreamOutput content={blockFileOutput} isStreaming={isBlockFileStreaming} accentColor="var(--accent-violet)" />
+          ) : null}
         </div>
       )}
     </div>

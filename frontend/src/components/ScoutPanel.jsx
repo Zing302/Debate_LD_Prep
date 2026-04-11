@@ -29,6 +29,11 @@ export default function ScoutPanel() {
   const [isPovStreaming, setIsPovStreaming] = useState(false);
   const [povError, setPovError] = useState('');
 
+  // Neg blocks state
+  const [blocksOutput, setBlocksOutput] = useState('');
+  const [isBlocksStreaming, setIsBlocksStreaming] = useState(false);
+  const [blocksError, setBlocksError] = useState('');
+
   // Tab state
   const [activeTab, setActiveTab] = useState(TAB_REPORT);
 
@@ -62,6 +67,23 @@ export default function ScoutPanel() {
     }
   }
 
+  async function handleNegBlocks() {
+    setBlocksError('');
+    setBlocksOutput('');
+    setIsBlocksStreaming(true);
+    try {
+      await streamPost(
+        '/api/scout/blocks',
+        { name: name.trim(), school: school.trim() },
+        (chunk) => setBlocksOutput(prev => prev + chunk),
+        () => setIsBlocksStreaming(false),
+      );
+    } catch (err) {
+      setBlocksError('Stream failed: ' + err.message);
+      setIsBlocksStreaming(false);
+    }
+  }
+
   async function handleScoutPov() {
     setPovError('');
     setPovOutput('');
@@ -81,10 +103,12 @@ export default function ScoutPanel() {
   }
 
   function handleTabChange(tab) {
-    if (tab === TAB_NEG_BLOCKS) return; // disabled
     setActiveTab(tab);
     if (tab === TAB_WEAKNESSES && !povOutput && !isPovStreaming) {
       handleScoutPov();
+    }
+    if (tab === TAB_NEG_BLOCKS && !blocksOutput && !isBlocksStreaming) {
+      handleNegBlocks();
     }
   }
 
@@ -107,7 +131,7 @@ export default function ScoutPanel() {
               onChange={e => setName(e.target.value)}
               placeholder="e.g. Alex Johnson"
               style={styles.input}
-              disabled={isStreaming || isPovStreaming}
+              disabled={isStreaming || isPovStreaming || isBlocksStreaming}
             />
           </div>
           <div className="field" style={styles.fieldWide}>
@@ -118,7 +142,7 @@ export default function ScoutPanel() {
               onChange={e => setSchool(e.target.value)}
               placeholder="e.g. Strake Jesuit"
               style={styles.input}
-              disabled={isStreaming || isPovStreaming}
+              disabled={isStreaming || isPovStreaming || isBlocksStreaming}
             />
           </div>
         </div>
@@ -128,7 +152,7 @@ export default function ScoutPanel() {
         <button
           type="submit"
           className="btn-primary"
-          disabled={isStreaming || isPovStreaming}
+          disabled={isStreaming || isPovStreaming || isBlocksStreaming}
           style={styles.btn}
         >
           {isStreaming ? 'Scouting...' : 'Scout Opponent'}
@@ -143,7 +167,7 @@ export default function ScoutPanel() {
             value={activeTab}
             onChange={handleTabChange}
             accentColor="var(--accent-cyan)"
-            disabled={isStreaming || isPovStreaming}
+            disabled={isStreaming || isPovStreaming || isBlocksStreaming}
           />
         </div>
       )}
@@ -163,10 +187,9 @@ export default function ScoutPanel() {
       )}
 
       {scoutDone && activeTab === TAB_NEG_BLOCKS && (
-        <div style={styles.disabledTab}>
-          <span style={styles.disabledTabText}>
-            Generate neg blocks after scouting completes.
-          </span>
+        <div style={styles.outputSection}>
+          {blocksError && <div className="error-text" style={{ marginBottom: 12 }}>{blocksError}</div>}
+          <StreamOutput content={blocksOutput} isStreaming={isBlocksStreaming} accentColor="var(--accent-cyan)" />
         </div>
       )}
     </div>
