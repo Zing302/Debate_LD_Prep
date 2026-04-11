@@ -1,146 +1,131 @@
-# 🏆 LD Debate AI — Tournament Prep System
+# LD Prep AI — National Circuit Debate Dashboard
 
-An AI-powered Lincoln-Douglas debate preparation platform that beats traditional prep groups by combining **fine-tuned LLMs** with a **multi-agent system** trained on real national circuit data.
+An AI-powered Lincoln-Douglas debate preparation platform built for national circuit competitors. Combines a multi-agent LLM system with real OpenCaselist disclosure data to deliver prep-room quality coaching on demand.
 
-## What Is This?
+## Features
 
-A complete AI debate coaching system that:
-- **Analyzes topics** at the level of NSD/SNFI camp lectures
-- **Generates competition-ready cases** in all styles (phil, LARP, K, tricks, theory)
-- **Scouts opponents** by reading their OpenCaselist disclosure
-- **Adapts to judges** by analyzing Tabroom paradigms (lay, flow, progressive, traditional)
-- **Runs practice drills** — CX, rebuttals, framework challenges, and simulated RFDs
+| Panel | What It Does |
+|-------|-------------|
+| **Opponent Scout** | Pulls live OpenCaselist disclosure, generates round-by-round scouting reports and loss-pattern analysis |
+| **Case Builder** | Generates complete ACs and NCs in any style (philosophy, LARP, K, tricks, theory) with real Open Evidence cards |
+| **Strategy** | Circuit meta-analysis, round strategy by judge pool, pre-round briefing |
+| **Judge Adaptation** | Classifies paradigm (lay/flow/progressive/traditional), adapts case and delivery accordingly |
+| **Drill Coach** | CX drills, rebuttal practice, framework challenges, mic input, simulated RFDs with difficulty levels |
+| **Topic Analysis** | Deep resolution breakdown — definitions, framework ground, key lit, Aff/Neg win conditions |
+| **Block Library** | Generates structured blocks for any argument: analytics, theory answers, framework extensions |
+| **Shell Generator** | Theory and kritik shells with all standard components |
+| **Philosophy Coach** | Framework explainer modules at VBI/NSD lecture depth |
+| **Post-Round Debrief** | Structured coach-quality debrief — what you won, what you lost, what to fix |
 
 ## Quick Start
 
-### 1. Setup
+### Backend
 ```bash
-# Clone and install
-cd Debate_LD_Prep
+# Install dependencies
 pip install -r requirements.txt
 
-# Configure credentials
+# Copy and fill in credentials
 cp .env.example .env
-# Edit .env with your API keys
+
+# Start the API server (port 8000, hot-reload)
+./start-api.sh
 ```
 
-### 2. Run the AI Coach
+### Frontend
 ```bash
-python main.py
-
-# Or use Anthropic:
-python main.py --provider anthropic --model claude-3-5-sonnet-20241022
+cd frontend
+npm install
+npm run dev   # http://localhost:5173
 ```
 
-### 3. Example Commands
+The Vite dev server proxies `/api/*` to `localhost:8000` — no CORS config needed.
+
+### Build data indexes (first time only)
+```bash
+# Scrape OpenCaselist team/round data
+python -m data_pipeline.opencaselist_scraper
+
+# Download Open Evidence camp files
+python -m data_pipeline.openev_downloader
+
+# Build search indexes
+python -c "
+from data_pipeline.evidence_retriever import build_cites_index, build_openev_index
+build_cites_index()
+build_openev_index()
+"
 ```
-You: set topic "Resolved: A just government ought to prioritize environmental protection over economic growth."
 
-You: analyze topic
+## Environment Variables
 
-You: build me an aff case, philosophy style, for a flow judge
-
-You: scout John Smith from Valley
-
-You: my judge paradigm is: "I'm a parent judge, first time judging debate, please go slow"
-
-You: practice CX — I'm aff
-
-You: what's the best neg strategy for a progressive judge?
-```
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `ANTHROPIC_API_KEY` | Yes | Primary LLM provider (claude-sonnet-4-6) |
+| `TABROOM_USERNAME` | For scouting | Tabroom.com login email |
+| `TABROOM_PASSWORD` | For scouting | Tabroom.com password |
+| `OPENAI_API_KEY` | Optional | Only needed with `--provider openai` |
 
 ## Architecture
 
 ```
 Debate_LD_Prep/
-├── main.py                          # CLI entry point
-├── requirements.txt                 # Dependencies
-├── .env.example                     # Credential template
+├── api/
+│   └── main.py                      # FastAPI backend — all endpoints, SSE streaming
 │
-├── agents/                          # Multi-agent system
-│   ├── orchestrator.py              # Routes requests to specialist agents
-│   ├── base_agent.py                # Shared LLM interface
+├── agents/
+│   ├── base_agent.py                # Shared LLM interface (stream_ask / ask)
 │   ├── shared_memory.py             # Cross-agent session state
-│   ├── topic_monitor_agent.py       # Topic analysis & evidence curation
-│   ├── case_builder_agent.py        # Case generation & blocks
-│   ├── strategy_agent.py            # Opponent scouting & meta-analysis
-│   ├── judge_adaptation_agent.py    # Paradigm analysis & adaptation
-│   └── drill_coach_agent.py         # Practice drills & coaching
+│   ├── orchestrator.py              # CLI intent router
+│   ├── strategy_agent.py            # Scouting + OpenCaselist integration
+│   ├── case_builder_agent.py        # Case generation with evidence injection
+│   ├── judge_adaptation_agent.py    # Paradigm analysis
+│   ├── drill_coach_agent.py         # Practice drills
+│   ├── topic_analysis_agent.py      # Resolution deep-dive
+│   ├── block_agent.py               # Block generation
+│   ├── shell_agent.py               # Theory/K shells
+│   ├── philosophy_agent.py          # Framework explainers
+│   └── debrief_agent.py             # Post-round analysis
 │
-├── data_pipeline/                   # Data collection
-│   ├── schema.py                    # Pydantic data models
-│   ├── opencaselist_scraper.py      # OpenCaselist API scraper
-│   ├── openev_downloader.py         # Open Evidence camp file downloader
-│   └── document_parser.py           # DOCX/PDF → structured debate data
+├── data_pipeline/
+│   ├── opencaselist_scraper.py      # OpenCaselist API scraper + team index
+│   ├── evidence_retriever.py        # Two-layer evidence search (cites + OpenEv)
+│   ├── openev_downloader.py         # Open Evidence DOCX/PDF downloader
+│   └── document_parser.py           # DOCX/PDF → structured data
 │
-├── training_data/                   # Fine-tuning data prep
-│   └── instruction_generator.py     # Generates instruction-tuning pairs
+├── frontend/src/
+│   ├── App.jsx                      # Router
+│   ├── components/
+│   │   ├── Sidebar.jsx              # Nav + topic setter
+│   │   ├── StreamOutput.jsx         # Markdown SSE renderer
+│   │   ├── PageHeader.jsx           # Shared panel header
+│   │   ├── SegmentedControl.jsx     # Shared Aff/Neg toggle
+│   │   ├── ScoutPanel.jsx
+│   │   ├── CaseBuilderPanel.jsx
+│   │   ├── StrategyPanel.jsx
+│   │   ├── JudgePanel.jsx
+│   │   ├── DrillPanel.jsx
+│   │   ├── TopicAnalysisPanel.jsx
+│   │   ├── BlockLibraryPanel.jsx
+│   │   ├── ShellGeneratorPanel.jsx
+│   │   ├── PhilosophyCoachPanel.jsx
+│   │   └── PostRoundDebriefPanel.jsx
+│   └── hooks/
+│       └── useStream.js             # SSE streaming hook
 │
-└── fine_tuning/                     # Model training
-    └── train.py                     # LoRA/QLoRA fine-tuning script
+└── tests/                           # 243 tests, all passing
 ```
 
-## Multi-Agent System
+## How Streaming Works
 
-| Agent | What It Does |
-|-------|-------------|
-| 🔍 **Topic Monitor** | Analyzes resolutions, identifies key strategies, curates evidence |
-| 📝 **Case Builder** | Generates complete cases (AC/NC) in any style with evidence |
-| 🕵️ **Strategy** | Scouts opponents via OpenCaselist, analyzes the circuit meta |
-| ⚖️ **Judge Adaptation** | Classifies judges and adapts your case/presentation |
-| 🥊 **Drill Coach** | Runs CX drills, rebuttal practice, speech eval, simulated RFDs |
+All LLM endpoints stream via **Server-Sent Events**. Newlines are encoded as `||n||` so SSE framing isn't broken, then decoded client-side by `useStream.js`. The `StreamOutput` component renders accumulated markdown via `react-markdown` with an animated left-border pulse while streaming.
 
-## Data Pipeline
+## Tests
 
-### OpenCaselist Scraper
 ```bash
-python -m data_pipeline.opencaselist_scraper
+pytest                    # run all 243 tests
+pytest --tb=short         # shorter tracebacks
+pytest -k "test_scout"    # run by name pattern
 ```
-Scrapes all HSLD cases, rounds, and citations from the OpenCaselist API.
-
-### Open Evidence Downloader
-```bash
-python -m data_pipeline.openev_downloader
-```
-Downloads camp-produced evidence files (NSD, SNFI, Harvard, etc.).
-
-### Document Parser
-```bash
-python -m data_pipeline.document_parser ./data/raw
-```
-Converts DOCX/PDF files into structured debate data.
-
-## Fine-Tuning
-
-### Generate Training Data
-```bash
-python -m training_data.instruction_generator
-```
-
-### Train the Model
-```bash
-python -m fine_tuning.train \
-    --base-model meta-llama/Meta-Llama-3.1-8B-Instruct \
-    --data ./data/training/instruction_pairs.jsonl \
-    --epochs 5 \
-    --lora-r 64
-```
-
-Requires a GPU with ≥24GB VRAM. Use `--no-4bit` to disable quantization (requires more VRAM).
-
-## Configuration
-
-Copy `.env.example` to `.env` and fill in:
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `OPENAI_API_KEY` | Yes* | OpenAI API key for GPT-4o |
-| `ANTHROPIC_API_KEY` | Alt* | Anthropic API key for Claude |
-| `TABROOM_USERNAME` | For scouting | Tabroom.com login email |
-| `TABROOM_PASSWORD` | For scouting | Tabroom.com password |
-| `WANDB_API_KEY` | For training | Weights & Biases tracking |
-
-*One of OpenAI or Anthropic is required.
 
 ## License
 
