@@ -77,7 +77,7 @@ class TestTopicAnalysisAgent:
 - [ ] **Step 2: Run test to verify it fails**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 pytest tests/test_new_agents.py::TestTopicAnalysisAgent -v
 ```
 Expected: FAIL — `ModuleNotFoundError: No module named 'agents.topic_analysis_agent'`
@@ -936,7 +936,7 @@ def case_block_file(req: BuildCaseRequest):
 - [ ] **Step 5: Verify the API starts without errors**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 .venv/bin/uvicorn api.main:app --port 8000 &
 sleep 2
 curl -s http://localhost:8000/ | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['status'])"
@@ -1046,7 +1046,7 @@ const styles = {
 - [ ] **Step 2: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/TopicAnalysisPanel.jsx
 git commit -m "feat: TopicAnalysisPanel — teal accent, full resolution brief generator"
 ```
@@ -1154,7 +1154,7 @@ const styles = {
 - [ ] **Step 2: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/BlockLibraryPanel.jsx
 git commit -m "feat: BlockLibraryPanel — argument input, side/response-type controls"
 ```
@@ -1297,7 +1297,7 @@ const styles = {
 - [ ] **Step 2: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/ShellGeneratorPanel.jsx
 git commit -m "feat: ShellGeneratorPanel — theory/kritik toggle, violation input, quick examples"
 ```
@@ -1438,7 +1438,7 @@ const styles = {
 - [ ] **Step 2: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/PhilosophyCoachPanel.jsx
 git commit -m "feat: PhilosophyCoachPanel — framework input, quick picks, topic-application toggle"
 ```
@@ -1549,7 +1549,7 @@ const styles = {
 - [ ] **Step 2: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/PostRoundDebriefPanel.jsx
 git commit -m "feat: PostRoundDebriefPanel — side/result controls, notes textarea, green accent"
 ```
@@ -1617,7 +1617,7 @@ cd frontend && npm run dev
 - [ ] **Step 4: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/App.jsx frontend/src/components/Sidebar.jsx
 git commit -m "feat: wire 5 new routes + sidebar nav with section divider"
 ```
@@ -1631,7 +1631,7 @@ git commit -m "feat: wire 5 new routes + sidebar nav with section divider"
 - [ ] **Step 1: Start both servers**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 .venv/bin/uvicorn api.main:app --reload --port 8000 &
 cd frontend && npm run dev &
 ```
@@ -1655,7 +1655,7 @@ Expected: `{"ok": True}` for topic, `200` for blocks
 - [ ] **Step 3: Run all tests**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 pytest --tb=short
 ```
 Expected: 136 + 10 = 146 passed
@@ -1876,7 +1876,7 @@ cd frontend && npm run dev
 - [ ] **Step 6: Run full test suite**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep && pytest --tb=short
+cd . && pytest --tb=short
 ```
 Expected: 146 passed
 

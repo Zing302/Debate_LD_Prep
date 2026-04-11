@@ -224,7 +224,7 @@ Expected: No errors in terminal, app loads at http://localhost:5173
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/index.css
 git commit -m "feat: design system — CSS custom properties, new palette, animations"
 ```
@@ -314,7 +314,7 @@ Expected: No lint errors.
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/PageHeader.jsx
 git commit -m "feat: PageHeader shared component with accent bar"
 ```
@@ -401,7 +401,7 @@ cd frontend && npm run lint
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/SegmentedControl.jsx
 git commit -m "feat: SegmentedControl shared component"
 ```
@@ -717,7 +717,7 @@ cd frontend && npm run dev
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/Sidebar.jsx
 git commit -m "feat: sidebar redesign — brand lockup, topic pill, per-tool accent nav, status dots"
 ```
@@ -885,7 +885,7 @@ const styles = {
 - [ ] **Step 2: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/StreamOutput.jsx
 git commit -m "feat: StreamOutput — toolbar, word count, copy button, accent h2 borders, fade-in"
 ```
@@ -1074,7 +1074,7 @@ cd frontend && npm run dev
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/ScoutPanel.jsx
 git commit -m "feat: ScoutPanel — PageHeader, tab layout (Report/Weaknesses), cyan accent"
 ```
@@ -1241,7 +1241,7 @@ cd frontend && npm run dev
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/CaseBuilderPanel.jsx
 git commit -m "feat: CaseBuilderPanel — style card grid, SegmentedControl, PageHeader"
 ```
@@ -1405,7 +1405,7 @@ const styles = {
 - [ ] **Step 3: Commit both**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/StrategyPanel.jsx frontend/src/components/JudgePanel.jsx
 git commit -m "feat: Strategy + Judge panels — PageHeader, SegmentedControl, per-tool accent colors"
 ```
@@ -1753,7 +1753,7 @@ cd frontend && npm run dev
 - [ ] **Step 3: Commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add frontend/src/components/DrillPanel.jsx
 git commit -m "feat: DrillPanel — difficulty modes, speech timer, mic ring animation, red accent"
 ```
@@ -1767,7 +1767,7 @@ git commit -m "feat: DrillPanel — difficulty modes, speech timer, mic ring ani
 - [ ] **Step 1: Run all existing tests**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 pytest --tb=short
 ```
 Expected: 136 passed (design changes don't touch backend)
@@ -1782,7 +1782,7 @@ Expected: No errors
 - [ ] **Step 3: Final commit**
 
 ```bash
-cd /Users/sanjaybollini/Desktop/Debate_LD_Prep
+cd .
 git add -A
 git commit -m "feat: UI design overhaul complete — design system, all panels redesigned"
 ```
